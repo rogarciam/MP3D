@@ -2,8 +2,7 @@
 
 > **Un reproductor de música portátil DIY y de código abierto.**
 
-![MP3D Prototype Banner](docs/images/prototype_placeholder.jpg) 
-*(Añade aquí una foto de tu protoboard o render 3D)*
+![Demo plaback gif uso](assets/demo_playback.gif)
 
 ## ¿Qué es esto?
 

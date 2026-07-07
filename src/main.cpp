@@ -1,7 +1,6 @@
 // src/main.cpp
 #include <Arduino.h>
 #include "Mp3States.h"
-#include <ESP32Encoder.h>
 #include <TFT_eSPI.h>
 #include "AudioFileSourceSD.h"
 #include "AudioFileSourceID3.h"
@@ -15,7 +14,53 @@ TFT_eSPI tft = TFT_eSPI();
 bool sdConnected = false;
 SPIClass spiSD(FSPI);
 
-ESP32Encoder encoder;
+// Variables globales para FSM de Encoder (Cuadratura en ISR)
+volatile uint8_t enc_state = 0;
+volatile int8_t enc_count = 0;
+
+// Tabla de transición para rebotes (Filtro por Software Ultra-Rápido)
+const int8_t enc_table[16] = {
+    0,  1, -1,  0,
+   -1,  0,  0,  1,
+    1,  0,  0, -1,
+    0, -1,  1,  0
+};
+
+// ISR del Encoder
+void IRAM_ATTR encoderISR() {
+    uint8_t a = digitalRead(PIN_ENC_A);
+    uint8_t b = digitalRead(PIN_ENC_B);
+    
+    // Calcula estado actual e indexa a la tabla de transición
+    uint8_t current = (a << 1) | b;
+    uint8_t combined = ((enc_state & 0x03) << 2) | current;
+    enc_state = current;
+    
+    int8_t movement = enc_table[combined & 0x0F];
+    
+    if (movement != 0) {
+        enc_count += movement;
+        
+        // Un salto completo de encoder mecánico suele requerir 4 transiciones.
+        // Esto actúa como un poderoso debouncer integrado.
+        if (enc_count >= 4) {
+            Mp3Event event = BTN_DW; // Equivalente a EVENT_ENCODER_DOWN en tu FSM actual
+            BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+            xQueueSendFromISR(eventQueue, &event, &xHigherPriorityTaskWoken);
+            enc_count = 0;
+            if (xHigherPriorityTaskWoken) portYIELD_FROM_ISR();
+        } 
+        else if (enc_count <= -4) {
+            Mp3Event event = BTN_UP; // Equivalente a EVENT_ENCODER_UP en tu FSM actual
+            BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+            xQueueSendFromISR(eventQueue, &event, &xHigherPriorityTaskWoken);
+            enc_count = 0;
+            if (xHigherPriorityTaskWoken) portYIELD_FROM_ISR();
+        }
+    }
+}
+
+
 int lastEncoderCount = 0;
 
 AudioGeneratorMP3 *mp3 = nullptr;
@@ -29,32 +74,41 @@ void setup() {
   Serial.begin(115200);
   
   uint32_t startTime = millis();
-  while (!Serial && millis() < 3000) {
-    ; // Espera para USB Nativo
-  }
+  while (!Serial && millis() < 3000) { ; }
 
   Serial.println("\n--- Iniciando Hardware ---");
 
+  // --- CONFIGURACIÓN DE PANTALLA Y BACKLIGHT (LEDC) ---
+  #if ESP_ARDUINO_VERSION_MAJOR >= 3
+      ledcAttach(PIN_TFT_BL, 5000, 8); // Pin, 5KHz, 8 bits
+  #else
+      ledcSetup(0, 5000, 8); // Canal 0, 5KHz, 8 bits
+      ledcAttachPin(PIN_TFT_BL, 0);
+  #endif
+  setHardwareBrightness(100); // 100% por defecto al encender
+  
   tft.init();
   tft.setRotation(1);
   tft.fillScreen(TFT_BLACK);
 
+  // --- CONFIGURACIÓN DE PINES E INTERRUPCIONES ---
   pinMode(PIN_BTN_ENTER, INPUT_PULLUP);
   pinMode(PIN_BTN_BACK, INPUT_PULLUP);
 
   pinMode(PIN_ENC_A, INPUT_PULLUP);
   pinMode(PIN_ENC_B, INPUT_PULLUP);
-  encoder.setFilter(1023);
-  encoder.attachSingleEdge(PIN_ENC_A, PIN_ENC_B);   
-  encoder.setCount(0);                             
+  
+  // Attach Interrupts al ESP32
+  attachInterrupt(digitalPinToInterrupt(PIN_ENC_A), encoderISR, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(PIN_ENC_B), encoderISR, CHANGE);
 
   xTaskCreatePinnedToCore(TaskInputs, "INPUTS_TASK", 2048, NULL, 1, NULL, 0);
-  Serial.println("Sistema iniciado. Escuchando Hardware...");
+  Serial.println("Sistema iniciado. Escuchando Hardware mediante ISR...");
 
   audioCommandQueue = xQueueCreate(5, sizeof(AudioCommand));
   eventQueue = xQueueCreate(10, sizeof(Mp3Event));
 
-  // Inicialización de la Tarjeta SD con guarda de seguridad
+  // Inicialización de la Tarjeta SD...
   spiSD.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS);
   if (!SD.begin(SD_CS, spiSD)) { 
       Serial.println("Error: Tarjeta SD no encontrada.");
@@ -246,36 +300,25 @@ void TaskInputs(void *pvParameters) {
   bool lastStateBack = HIGH;
 
   while(1) {
-    int currentCount = encoder.getCount();
-    
-    if (currentCount > lastEncoderCount) {
-      Mp3Event event = BTN_DW; 
-      xQueueSend(eventQueue, &event, portMAX_DELAY);
-      lastEncoderCount = currentCount;
-    } 
-    else if (currentCount < lastEncoderCount) {
-      Mp3Event event = BTN_UP;
-      xQueueSend(eventQueue, &event, portMAX_DELAY);
-      lastEncoderCount = currentCount;
-    }
-
+    // Lectura Enter
     bool stateEnter = digitalRead(PIN_BTN_ENTER);
     if (stateEnter == LOW && lastStateEnter == HIGH) {
       Mp3Event event = BTN_ENTER;
       xQueueSend(eventQueue, &event, portMAX_DELAY);
-      vTaskDelay(pdMS_TO_TICKS(50)); 
+      vTaskDelay(pdMS_TO_TICKS(50)); // Debounce
     }
     lastStateEnter = stateEnter;
 
+    // Lectura Back
     bool stateBack = digitalRead(PIN_BTN_BACK);
     if (stateBack == LOW && lastStateBack == HIGH) {
       Mp3Event event = BTN_BACK;
       xQueueSend(eventQueue, &event, portMAX_DELAY);
-      vTaskDelay(pdMS_TO_TICKS(50)); 
+      vTaskDelay(pdMS_TO_TICKS(50)); // Debounce
     }
     lastStateBack = stateBack;
 
-    vTaskDelay(pdMS_TO_TICKS(10)); 
+    vTaskDelay(pdMS_TO_TICKS(20)); // Polling holgado, el encoder ya no sufre retrasos
   }
 }
 
@@ -349,4 +392,19 @@ void TaskAudio(void * pvParameters) {
             vTaskDelay(pdMS_TO_TICKS(10)); 
         }
     }
+}
+
+// Helper para Brillo Físico mediante PWM (LEDC)
+void setHardwareBrightness(uint8_t percentage) {
+    if (percentage > 100) percentage = 100;
+    
+    // Mapeamos 0-100% a 0-255 (resolución de 8-bits)
+    uint32_t duty = (percentage * 255) / 100;
+    
+    // Compatibilidad Dual para versiones de Core Arduino-ESP32
+    #if ESP_ARDUINO_VERSION_MAJOR >= 3
+        ledcWrite(PIN_TFT_BL, duty); 
+    #else
+        ledcWrite(0, duty); // Canal 0
+    #endif
 }

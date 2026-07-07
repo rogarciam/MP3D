@@ -14,6 +14,8 @@
 #define SD_MOSI 13
 #define SD_CS   5
 
+#define PIN_TFT_BL 4
+
 #define PIN_ENC_A 47
 #define PIN_ENC_B 21
 #define PIN_BTN_ENTER 1
@@ -139,5 +141,8 @@ void dibujarMenuPrincipal(const Mp3Context *ctx);
 void dibujarCanciones(const Mp3Context *ctx);
 void drawPlayerScreen(Mp3Context *ctx);
 void dibujarSdMissing(const Mp3Context *ctx);
+
+// Función helper para control de brillo por hardware
+void setHardwareBrightness(uint8_t percentage);
 
 #endif // MP3_STATES_H

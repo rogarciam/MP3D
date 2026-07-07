@@ -2,6 +2,8 @@
 #include <TFT_eSPI.h>
 #include "Mp3States.h"
 #include <SPI.h>
+#include "ui_menu.h"
+#include "audio_system.h"
 
 extern TFT_eSPI tft;
 
@@ -9,13 +11,6 @@ uint16_t colorFondo   = TFT_BLACK;//color de caja no seleccionada
 uint16_t colorTexto   = TFT_WHITE; //color de texto seleccionado
 uint16_t colorNoSel = TFT_LIGHTGREY; //color de texto no seleccionado
 uint16_t colorSel = TFT_BLUE;//color de caja seleccionada
-
-void dibujarHeader(const char* titulo, const Mp3Context *ctx);
-void dibujarMenuPrincipal(const Mp3Context *ctx);
-void dibujarSettings(const Mp3Context *ctx);
-void dibujarBrillo(const Mp3Context *ctx);
-void dibujarCanciones(const Mp3Context *ctx);
-bool getSongByIndex(uint32_t index, SongRecord &outputSong);
 
 // Fíjate que ahora recibe el ctx completo
 void dibujarHeader(const char* titulo, const Mp3Context *ctx) {
@@ -64,6 +59,7 @@ void actualizarPantalla(Mp3Context *ctx) {
           case LIST_SONGS: dibujarHeader("CANCIONES", ctx); break;
           case PLAYER_SCREEN: dibujarHeader("REPRODUCTOR", ctx); break;
           case SETTINGS: dibujarHeader("AJUSTES", ctx); break;
+          case SD_MISSING: dibujarHeader("ALERTA SD", ctx); break;
       }
   } 
   // ¡Hemos eliminado el else { fillRect } que causaba el Jitter masivo!
@@ -75,12 +71,42 @@ void actualizarPantalla(Mp3Context *ctx) {
       case SETTINGS: dibujarSettings(ctx); break;
       case E_BRIGHT: dibujarBrillo(ctx); break;
       case LIST_SONGS: dibujarCanciones(ctx); break;
+      case SD_MISSING: dibujarSDFalta(ctx); break;
   }
 
   // 3. AHORA SÍ: Apagamos el chivato después de que todos lo hayan leído
   if(ctx->stateChange) {
       ctx->stateChange = false;
   }
+}
+
+void dibujarSDFalta(const Mp3Context *ctx) {
+  int x_offset = 30;
+  int y_offset = 70;
+  int width = 260;
+  int height = 120;
+
+  // Fondo de la tarjeta/cuadro de diálogo (Gris claro/blanco con borde rojo/naranja llamativo)
+  tft.fillRect(x_offset, y_offset, width, height, TFT_LIGHTGREY);
+  tft.drawRect(x_offset, y_offset, width, height, TFT_RED);
+  tft.drawRect(x_offset + 1, y_offset + 1, width - 2, height - 2, TFT_RED);
+
+  // Barra de título del cuadro de diálogo
+  tft.fillRect(x_offset, y_offset, width, 26, TFT_RED);
+  tft.setTextColor(TFT_WHITE, TFT_RED);
+  tft.setTextSize(1);
+  tft.setTextFont(2);
+  tft.drawString("ALERTA DE SISTEMA", x_offset + 10, y_offset + 5, 2);
+
+  // Texto interior
+  tft.setTextColor(TFT_BLACK, TFT_LIGHTGREY);
+  tft.setTextDatum(MC_DATUM); // Centrado en X e Y
+  tft.drawString("Introduce Tarjeta SD", x_offset + (width / 2), y_offset + 55, 2);
+  
+  tft.setTextSize(1);
+  tft.setTextColor(TFT_DARKGREY, TFT_LIGHTGREY);
+  tft.drawString("Presiona BACK o ENTER para volver", x_offset + (width / 2), y_offset + 85, 2);
+  tft.setTextDatum(TL_DATUM); // Restaurar alineación por defecto
 }
 
 void dibujarBrillo(const Mp3Context *ctx){

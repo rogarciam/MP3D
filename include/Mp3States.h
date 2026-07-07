@@ -21,6 +21,7 @@ struct AudioCommand {
 
 // Exponemos el buzón para que StateHandlers.cpp lo pueda usar
 extern QueueHandle_t audioCommandQueue;
+extern bool sdDisponible;
 
 // 2. Añadir los Modos de Reproducción (Cimiento para Spotify)
 enum PlayMode {
@@ -37,8 +38,6 @@ struct SongRecord {
 };
 #pragma pack(pop)
 
-void scanDirectory(File dir, File &dbFile, uint16_t &currentAlbumId);
-void scanDirectory(File dir, File &dbFile, uint16_t &currentAlbumId);
 
 // Definimos los estados posibles de la máquina
 enum Mp3State {
@@ -49,6 +48,7 @@ enum Mp3State {
     PLAYER_SCREEN, // Pantalla de reproducción
     SETTINGS,
     E_BRIGHT,
+    SD_MISSING
 };
 
 // Definimos las cosas que pueden suceder (Eventos)
@@ -92,15 +92,4 @@ struct Mp3Context {
     uint32_t totalSongs;
 };
 
-//firmas
-void handleMainMenu(Mp3Context *ctx, Mp3Event event);
-void handleListSongs(Mp3Context *ctx, Mp3Event event);
-void handleSettings(Mp3Context *ctx, Mp3Event event);
-void handleBrillo(Mp3Context *ctx, Mp3Event event);
-void handlePlayer(Mp3Context *ctx, Mp3Event event);
-void actualizarPantalla(Mp3Context *ctx);
-void dibujarHeader(const char* titulo, const Mp3Context *ctx);
-void dibujarBrillo(const Mp3Context *ctx);
-void dibujarCanciones(const Mp3Context *ctx);
-void drawPlayerScreen(Mp3Context *ctx);
-#endif
+#endif

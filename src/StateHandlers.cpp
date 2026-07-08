@@ -103,79 +103,75 @@ void handleSettings(Mp3Context *ctx, Mp3Event event){
     case BTN_ENTER:
       switch(ctx->selectedIndex){
         case 0:       
-        ctx->history[ctx->historyDepth]= ctx->currentState; 
-        ctx->historyIdx[ctx->historyDepth]= ctx->selectedIndex;  
-        ctx->historyDepth++;
-        ctx->currentState=E_BRIGHT;
-        break;
+            ctx->history[ctx->historyDepth] = ctx->currentState; 
+            ctx->historyIdx[ctx->historyDepth] = ctx->selectedIndex;  
+            ctx->historyDepth++;
+            ctx->currentState = E_BRIGHT;
+            ctx->stateChange = true; // <--- CORRECCIÓN BUG 1: Forzar renderizado inicial al entrar
+            break;
         case 1:     
-        ctx->dark_mode=!ctx->dark_mode;
-        if(ctx->dark_mode){
-          colorFondo=TFT_BLACK;
-          colorTexto=TFT_WHITE;
-          colorSel=TFT_BLUE;
-          colorNoSel=TFT_LIGHTGREY;
-          ctx->stateChange = true;
-        }else{
-          colorFondo=TFT_WHITE;
-          colorTexto=TFT_BLACK;
-          colorSel=TFT_BLUE;
-          colorNoSel=TFT_LIGHTGREY;
-          ctx->stateChange = true;
-        }
-        break;
+            ctx->dark_mode = !ctx->dark_mode;
+            if(ctx->dark_mode){
+                colorFondo = TFT_BLACK;
+                colorTexto = TFT_WHITE;
+                colorSel = TFT_BLUE;
+                colorNoSel = TFT_LIGHTGREY;
+            } else {
+                colorFondo = TFT_WHITE;
+                colorTexto = TFT_BLACK;
+                colorSel = TFT_BLUE;
+                colorNoSel = TFT_LIGHTGREY;
+            }
+            ctx->stateChange = true;
+            break;
         case 2:     
-        ctx->dark_mode=!ctx->dark_mode;
-        if(ctx->dark_mode){
-          colorFondo=TFT_BLACK;
-          colorTexto=TFT_GREEN;
-          colorSel=TFT_BLACK;
-          colorNoSel=TFT_DARKGREEN;
-          ctx->stateChange = true;
-        }else{
-          colorFondo=TFT_WHITE;
-          colorTexto=TFT_BLACK;
-          colorSel=TFT_BLUE;
-          colorNoSel=TFT_LIGHTGREY;
-          ctx->stateChange = true;
-        }
-        break;
+            ctx->dark_mode = !ctx->dark_mode;
+            if(ctx->dark_mode){
+                colorFondo = TFT_BLACK;
+                colorTexto = TFT_GREEN;
+                colorSel = TFT_BLACK;
+                colorNoSel = TFT_DARKGREEN;
+            } else {
+                colorFondo = TFT_WHITE;
+                colorTexto = TFT_BLACK;
+                colorSel = TFT_BLUE;
+                colorNoSel = TFT_LIGHTGREY;
+            }
+            ctx->stateChange = true;
+            break;
       }
-    break;
+      break;
     default:
     break;
   }
 }
 
 void handleBrillo(Mp3Context *ctx, Mp3Event event){
-  switch(event){
-    case BTN_UP:
-    if(ctx->brillo<99){
-      ctx->brillo++;
+    switch(event){
+        case BTN_UP:
+            if(ctx->brillo < 100){ 
+                ctx->brillo++;
+                setHardwareBrightness(ctx->brillo); // Invocación del Helper de Hardware (PWM)
+            }
+            break;
+        case BTN_DW:
+            if(ctx->brillo > 0){
+                ctx->brillo--;
+                setHardwareBrightness(ctx->brillo); // Invocación del Helper de Hardware (PWM)
+            }
+            break;
+        case BTN_ENTER:
+        case BTN_BACK:
+            ctx->historyDepth--;
+            ctx->currentState = ctx->history[ctx->historyDepth];
+            ctx->selectedIndex = ctx->historyIdx[ctx->historyDepth];
+            ctx->stateChange = true;
+            // Forzamos el retorno visual al padre como establecía la FSM original
+            ctx->currentState = SETTINGS;
+            break;
+        default:
+            break;
     }
-    break;
-    case BTN_DW:
-    if(ctx->brillo>0){
-      ctx->brillo--;
-    }
-    break;
-    case BTN_ENTER:
-      ctx->historyDepth--;
-      ctx->currentState=ctx->history[ctx->historyDepth];
-      ctx->selectedIndex=ctx->historyIdx[ctx->historyDepth];
-      ctx->stateChange=true;
-      ctx->currentState=SETTINGS;
-    break;
-    case BTN_BACK:
-    ctx->historyDepth--;
-      ctx->currentState=ctx->history[ctx->historyDepth];
-      ctx->selectedIndex=ctx->historyIdx[ctx->historyDepth];
-      ctx->stateChange=true;
-      ctx->currentState=SETTINGS;
-    break;
-    default:
-    break;
-  }
 }
 
 void handleListSongs(Mp3Context *ctx, Mp3Event event){

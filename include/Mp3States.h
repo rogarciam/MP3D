@@ -14,7 +14,7 @@
 #define SD_MOSI 13
 #define SD_CS   5
 
-#define PIN_TFT_BL 4
+#define PIN_TFT_BL 3
 
 #define PIN_ENC_A 47
 #define PIN_ENC_B 21

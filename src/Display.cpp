@@ -65,14 +65,49 @@ void actualizarPantalla(Mp3Context *ctx) {
 }
 
 void dibujarBrillo(const Mp3Context *ctx){
-  int x_offset=60;
-  int y_offset=90;
-  tft.fillRect(x_offset,y_offset,200,100,TFT_LIGHTGREY);
-  tft.fillRect(x_offset,y_offset,200,24,TFT_BLUE);
-  tft.drawRect(x_offset,y_offset,200,100,TFT_GREEN);
-  tft.drawString("Brillo",x_offset + 5, y_offset + 4 ,2);
-  tft.fillRect(x_offset + 50, y_offset + 40, ctx->brillo, 20, TFT_RED);
-  tft.drawRect(x_offset + 50, y_offset + 40, 100, 20, TFT_BLACK);
+    int x_offset = 60;
+    int y_offset = 90;
+    static int lastBrillo = -1;
+
+    // Reseteamos el renderizador si acabamos de entrar a esta pantalla
+    if (ctx->stateChange) {
+        lastBrillo = -1;
+    }
+
+    if (lastBrillo == ctx->brillo) {
+        return;
+    }
+
+    // 1. Renderizado Estático (Fondo principal, ejecuta SOLO al entrar)
+    if (lastBrillo == -1) {
+        tft.fillRect(x_offset, y_offset, 200, 100, TFT_LIGHTGREY);
+        tft.fillRect(x_offset, y_offset, 200, 24, TFT_BLUE);
+        tft.drawRect(x_offset, y_offset, 200, 100, TFT_GREEN);
+        
+        tft.setTextColor(TFT_WHITE, TFT_BLUE);
+        tft.drawString("Brillo", x_offset + 5, y_offset + 4, 2);
+    }
+
+    // 2. Renderizado Dinámico: Slider de Brillo
+    tft.fillRect(x_offset + 50, y_offset + 40, 100, 20, TFT_LIGHTGREY);
+    tft.fillRect(x_offset + 50, y_offset + 40, ctx->brillo, 20, TFT_RED);
+    tft.drawRect(x_offset + 50, y_offset + 40, 100, 20, TFT_BLACK);
+
+    // 3. CORRECCIÓN BUG 2: Limpiado de residuos y repintado de texto
+    // Dibujamos un parche gris exacto donde va el texto numérico (ancho 60px es suficiente)
+    tft.fillRect(x_offset + 70, y_offset + 70, 60, 20, TFT_LIGHTGREY);
+
+    tft.setTextColor(TFT_BLACK, TFT_LIGHTGREY);
+    tft.setTextDatum(TC_DATUM); // Alineación centro superior
+    
+    char buf[8];
+    // %3d fuerza espacios en blanco a la izquierda ("  5", " 50", "100")
+    snprintf(buf, sizeof(buf), "%3d%%", ctx->brillo);
+    tft.drawString(buf, x_offset + 100, y_offset + 70, 2);
+    
+    tft.setTextDatum(TL_DATUM); // Restaurar datum a Top-Left por defecto
+
+    lastBrillo = ctx->brillo;
 }
 
 void dibujarSettings(const Mp3Context *ctx){

@@ -1,0 +1,5 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "ESP32-S3-DEVKITC-1-N16R8V")(type "KiCad")(uri "C:/Users/roman/Downloads/ESP32-S3-DEVKITC-1-N16R8V")(options "")(descr ""))
+  (lib (name "Taro-Hayashi THQWGD001 main KiCad-footprints_THQWGD001")(type "KiCad")(uri "C:/Users/roman/Downloads/Taro-Hayashi THQWGD001 main KiCad-footprints_THQWGD001.pretty")(options "")(descr ""))
+)

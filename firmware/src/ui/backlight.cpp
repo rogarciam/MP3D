@@ -2,15 +2,19 @@
 #include <Arduino.h>
 #include <math.h>
 #include "pins.h"
+#include "system/log.h"
 
 namespace {
 constexpr uint8_t  CANAL = 0;
+// Reloj del PWM: 80 MHz. Frecuencia × 2^BITS no puede pasar de 80 MHz:
+// 20 kHz × 2048 = 41 MHz → cabe. (Con 12 bits no cabría.)
 constexpr uint32_t FRECUENCIA = 20000;   // 20 kHz: por encima de lo audible
-constexpr uint8_t  BITS = 12;            // 0..4095
+constexpr uint8_t  BITS = 11;            // 0..2047
 constexpr uint32_t MAX_DUTY = (1u << BITS) - 1;
 constexpr float    GAMMA = 2.2f;
 
 float actual = 0.0f;
+bool pwmOk = false;   // si el PWM fallase, la luz funciona al menos encendida/apagada
 
 uint32_t aDuty(float nivel) {
     nivel = constrain(nivel, 0.0f, 1.0f);
@@ -21,15 +25,20 @@ uint32_t aDuty(float nivel) {
 namespace backlight {
 
 void begin() {
-    ledcSetup(CANAL, FRECUENCIA, BITS);
+    actual = 0.0f;
+    pwmOk = ledcSetup(CANAL, FRECUENCIA, BITS) != 0;
+    if (!pwmOk) {
+        LOG("ERROR: PWM de la luz no disponible; solo encendido/apagado");
+        return;                          // el pin sigue como salida a LOW
+    }
     ledcWrite(CANAL, 0);                 // duty 0 antes de conectar el pin
     ledcAttachPin(PIN_TFT_BL, CANAL);
-    actual = 0.0f;
 }
 
 void set(float nivel) {
     actual = constrain(nivel, 0.0f, 1.0f);
-    ledcWrite(CANAL, aDuty(actual));
+    if (pwmOk) ledcWrite(CANAL, aDuty(actual));
+    else digitalWrite(PIN_TFT_BL, actual > 0.0f ? HIGH : LOW);
 }
 
 void fadeTo(float destino, uint32_t ms) {

@@ -51,7 +51,7 @@ Esta versión parte de dos cambios:
 El firmware se desarrolla por fases. Cada una se prueba en el dispositivo real antes de pasar a la siguiente.
 
 - [x] Proyecto base y pinout verificado contra la PCB
-- [ ] Arranque estable y con logo
+- [x] Arranque estable y con logo
 - [ ] Rueda y botones
 - [ ] Reproducción de audio sin cortes
 - [ ] Menú principal y lista de canciones

@@ -16,7 +16,9 @@ const char* nombre(int causa) {
         case ESP_RST_DEEPSLEEP: return "DEEP SLEEP";
         case ESP_RST_BROWNOUT:  return "BROWNOUT (bajada de tension)";
         case ESP_RST_SDIO:      return "SDIO";
-        default:                return "DESCONOCIDA";
+        // El reset por USB (al grabar o al abrir el monitor) sale como desconocido
+        case ESP_RST_UNKNOWN:   return "USB / DESCONOCIDA";
+        default:                return "OTRA";
     }
 }
 }  // namespace

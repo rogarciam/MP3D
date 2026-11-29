@@ -6,11 +6,14 @@
 
 namespace {
 constexpr uint8_t  CANAL = 0;
-// Reloj del PWM: 80 MHz. Frecuencia × 2^BITS no puede pasar de 80 MHz:
-// 20 kHz × 2048 = 41 MHz → cabe. (Con 12 bits no cabría.)
-constexpr uint32_t FRECUENCIA = 20000;   // 20 kHz: por encima de lo audible
+// En el S3 el PWM (LEDC) usa el reloj del cristal: 40 MHz.
+// Frecuencia × 2^BITS no puede pasar de ahí: 19 kHz × 2048 = 38,9 MHz → cabe.
+constexpr uint32_t RELOJ_LEDC = 40000000;
+constexpr uint32_t FRECUENCIA = 19000;   // 19 kHz: fuera de lo audible
 constexpr uint8_t  BITS = 11;            // 0..2047
 constexpr uint32_t MAX_DUTY = (1u << BITS) - 1;
+static_assert((uint64_t)FRECUENCIA << BITS <= RELOJ_LEDC,
+              "PWM imposible: baja FRECUENCIA o BITS");
 constexpr float    GAMMA = 2.2f;
 
 float actual = 0.0f;

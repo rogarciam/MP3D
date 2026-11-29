@@ -9,7 +9,9 @@
 namespace {
 // --- Ajustes ---
 constexpr uint32_t PERIODO_MS = 2;          // cada cuánto se revisa todo
-constexpr int32_t  CUENTAS_POR_CLIC = 4;    // se calibra con la rueda real
+// Rueda de ratón: reposa tanto en A=B=0 como en A=B=1, es decir, cada
+// posición de reposo está a 2 cuentas de la siguiente (medido en el MP3D)
+constexpr int32_t  CUENTAS_POR_CLIC = 2;
 constexpr bool     INVERTIR_GIRO = false;   // si horario sale negativo → true
 constexpr uint32_t ANTIRREBOTE_MS = 20;     // un botón tiene que estar estable esto
 constexpr uint32_t LARGA_MS = 600;          // a partir de aquí es pulsación larga

@@ -1,4 +1,4 @@
-// MP3D — fase 1: arranque.
+// MP3D — arranque (fase 1) + entrada por serie (fase 2).
 //
 // Orden pensado para no pedir mucha corriente de golpe y para que nunca
 // se vea nada feo en pantalla:
@@ -7,9 +7,11 @@
 //   3. Fundido de la luz: aparece el logo
 //   4. Tarjeta SD (si falta: aviso hasta que se meta)
 //   5. DAC en silencio
+//   6. Rueda y botones
 // Entre pasos hay una pausa corta para que la alimentación se asiente.
 #include <Arduino.h>
 #include "audio/dac.h"
+#include "input/input.h"
 #include "pins.h"
 #include "power/reset_info.h"
 #include "storage/sd_card.h"
@@ -75,12 +77,23 @@ void setup() {
     // 5. DAC
     dac::begin();
 
+    // 6. Rueda y botones (al final: nadie los usa durante el arranque)
+    input::begin();
+
     LOG("Arranque completo (PSRAM libre: %u KB)", ESP.getFreePsram() / 1024);
     LOG("Envia cualquier tecla para repetir este registro");
 }
 
 void loop() {
-    // Fase 1: el aparato se queda en el logo. El menú llega en la fase 4.
+    // Fase 2: la pantalla se queda en el logo y los eventos de la rueda y
+    // los botones salen por serie. El menú llega en la fase 4.
+    input::Evento e;
+    if (input::leer(e, 20)) {
+        if (e.tipo == input::Tipo::Giro) {
+            LOG("Rueda %+d  (cuentas brutas: %ld)", e.pasos, (long)input::cuentasBrutas());
+        } else {
+            LOG("%s %s", input::nombre(e.boton), input::nombre(e.tipo));
+        }
+    }
     logsys::atenderSerie();
-    delay(20);
 }

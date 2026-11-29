@@ -17,12 +17,7 @@ void iconoMicroSD(TFT_eSprite& s, int x, int y, uint16_t color) {
         s.fillRect(x + 6 + i * 7, y + 6, 4, 12, theme::FONDO);
     }
 }
-}  // namespace
-
-namespace screens {
-
-void logo() {
-    TFT_eSprite& s = display::lienzo();
+void dibujarLogo(TFT_eSprite& s) {
     s.fillSprite(theme::FONDO);
 
     display::fuente(vcr_x4);
@@ -33,6 +28,31 @@ void logo() {
     // Raya de acento bajo el logo (1 píxel de la fuente = 4 px)
     const int ancho = s.textWidth("MP3D");
     s.fillRect(CENTRO_X - ancho / 2, 148, ancho, 4, theme::ACENTO);
+}
+}  // namespace
+
+namespace screens {
+
+void logo() {
+    dibujarLogo(display::lienzo());
+    display::presentar();
+}
+
+void logoConVolumen(int nivel, int maximo, bool pausado) {
+    TFT_eSprite& s = display::lienzo();
+    dibujarLogo(s);
+
+    // Barra de volumen: pista gris y relleno ámbar
+    const int x = CENTRO_X - 100, y = 196, ancho = 200, alto = 8;
+    s.fillRect(x, y, ancho, alto, theme::PISTA);
+    s.fillRect(x, y, ancho * nivel / maximo, alto, theme::ACENTO);
+
+    display::fuente(vcr_x1);
+    s.setTextColor(theme::SECUNDARIO, theme::FONDO);
+    s.setTextDatum(MC_DATUM);
+    char texto[24];
+    snprintf(texto, sizeof(texto), pausado ? "PAUSA" : "VOL %d", nivel);
+    s.drawString(texto, CENTRO_X, 218);
 
     display::presentar();
 }

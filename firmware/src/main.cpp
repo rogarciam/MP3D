@@ -1,4 +1,4 @@
-// MP3D — arranque (fase 1) + entrada por serie (fase 2).
+// MP3D — arranque (fase 1), entrada (fase 2) y prueba de audio (fase 3).
 //
 // Orden pensado para no pedir mucha corriente de golpe y para que nunca
 // se vea nada feo en pantalla:
@@ -8,9 +8,11 @@
 //   4. Tarjeta SD (si falta: aviso hasta que se meta)
 //   5. DAC en silencio
 //   6. Rueda y botones
+//   7. Audio
 // Entre pasos hay una pausa corta para que la alimentación se asiente.
 #include <Arduino.h>
 #include "audio/dac.h"
+#include "audio/player.h"
 #include "input/input.h"
 #include "pins.h"
 #include "power/reset_info.h"
@@ -80,20 +82,51 @@ void setup() {
     // 6. Rueda y botones (al final: nadie los usa durante el arranque)
     input::begin();
 
+    // 7. Audio
+    player::begin();
+
     LOG("Arranque completo (PSRAM libre: %u KB)", ESP.getFreePsram() / 1024);
     LOG("Envia cualquier tecla para repetir este registro");
+
+    // Prueba de la fase 3: el primer MP3 de la SD, en bucle
+    char ruta[192];
+    if (sd_card::primerMp3(ruta, sizeof(ruta))) {
+        player::repetir(true);
+        player::reproducir(ruta);
+        screens::logoConVolumen(player::estado().volumen, player::VOLUMEN_MAX, false);
+    } else {
+        LOG("No hay ningun .mp3 en la SD");
+    }
 }
 
+// Prueba de la fase 3 (provisional, hasta que haya menús):
+//   rueda = volumen (redibuja la pantalla en cada paso: prueba de estrés)
+//   ENTER = pausa / reanudar
 void loop() {
-    // Fase 2: la pantalla se queda en el logo y los eventos de la rueda y
-    // los botones salen por serie. El menú llega en la fase 4.
     input::Evento e;
     if (input::leer(e, 20)) {
+        player::Estado st = player::estado();
         if (e.tipo == input::Tipo::Giro) {
-            LOG("Rueda %+d  (cuentas brutas: %ld)", e.pasos, (long)input::cuentasBrutas());
-        } else {
-            LOG("%s %s", input::nombre(e.boton), input::nombre(e.tipo));
+            player::volumen(st.volumen + e.pasos);
+        } else if (e.tipo == input::Tipo::Corta && e.boton == input::Boton::Enter) {
+            player::alternarPausa();
+            delay(5);   // deja que la tarea de audio cambie el estado antes de dibujar
+        }
+        st = player::estado();
+        if (st.sonando) screens::logoConVolumen(st.volumen, player::VOLUMEN_MAX, st.pausado);
+    }
+
+    // Cada 5 s, cómo va el audio (solo por serie)
+    static uint32_t ultimoInforme = 0;
+    if (millis() - ultimoInforme >= 5000) {
+        ultimoInforme = millis();
+        player::Estado st = player::estado();
+        if (st.sonando) {
+            LOG("Audio: cortes=%lu  esperas SD=%lu  bufer minimo=%lu KB",
+                (unsigned long)st.huecos, (unsigned long)st.esperasSd,
+                (unsigned long)st.nivelMinKB);
         }
     }
+
     logsys::atenderSerie();
 }

@@ -53,8 +53,8 @@ El firmware se desarrolla por fases. Cada una se prueba en el dispositivo real a
 - [x] Proyecto base y pinout verificado contra la PCB
 - [x] Arranque estable y con logo
 - [ ] Rueda y botones
-- [ ] Reproducción de audio sin cortes
-- [ ] Menú principal y lista de canciones
+- [x] Reproducción de audio sin cortes
+- [x] Menú principal y lista de canciones
 - [ ] Pantalla de reproducción: play/pausa, siguiente/anterior, volumen, aleatorio y repetir
 - [ ] Ajustes: brillo, tema y batería
 - [ ] Navegación por álbumes y artistas

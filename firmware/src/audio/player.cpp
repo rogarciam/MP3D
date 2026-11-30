@@ -31,7 +31,7 @@ SalidaDac salida;
 
 char rutaActual[192] = "";
 volatile bool repetir_ = false;
-volatile player::Estado est{false, false, 15, 0, 0, 0};
+volatile player::Estado est{false, false, 15, 0, 0, 0, 0};
 bool descartarHuecos = false;     // tras empezar/reanudar, el DAC venía vacío a propósito
 size_t nivelMin = SIZE_MAX;
 
@@ -96,6 +96,7 @@ void tareaAudio(void*) {
             mp3->stop();
             lector_sd::cerrar();
             est.sonando = false;
+            est.terminadas++;
             if (repetir_) iniciar(rutaActual);
             continue;
         }
@@ -153,7 +154,7 @@ void repetir(bool si) { repetir_ = si; }
 
 Estado estado() {
     return Estado{est.sonando, est.pausado, est.volumen, est.huecos, est.esperasSd,
-                  est.nivelMinKB};
+                  est.nivelMinKB, est.terminadas};
 }
 
 }  // namespace player

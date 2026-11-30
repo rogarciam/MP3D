@@ -14,6 +14,7 @@ struct Estado {
     uint32_t huecos;        // cortes reales: el DAC se quedó sin datos
     uint32_t esperasSd;     // veces que el búfer de la SD estuvo vacío
     uint32_t nivelMinKB;    // lo más bajo que ha estado el búfer (KB)
+    uint32_t terminadas;    // canciones que han llegado al final (para pasar a la siguiente)
 };
 
 bool begin();

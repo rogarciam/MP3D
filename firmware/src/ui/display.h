@@ -13,5 +13,6 @@ bool begin();                       // inicia la TFT y crea el lienzo
 TFT_eSprite& lienzo();              // donde dibujan las pantallas
 void fuente(const uint8_t* vlw);    // cambia la fuente del lienzo (si hace falta)
 void presentar();                   // envía el lienzo completo a la pantalla
+void presentar(int y, int alto);    // envía solo una franja (más rápido)
 
 }  // namespace display

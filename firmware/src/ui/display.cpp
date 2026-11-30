@@ -40,4 +40,8 @@ void presentar() {
     lienzo_.pushSprite(0, 0);
 }
 
+void presentar(int y, int alto) {
+    lienzo_.pushSprite(0, y, 0, y, ANCHO, alto);
+}
+
 }  // namespace display

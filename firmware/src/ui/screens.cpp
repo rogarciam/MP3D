@@ -38,21 +38,25 @@ void logo() {
     display::presentar();
 }
 
-void logoConVolumen(int nivel, int maximo, bool pausado) {
+void biblioteca(int hechas, int total) {
     TFT_eSprite& s = display::lienzo();
-    dibujarLogo(s);
+    s.fillSprite(theme::FONDO);
+    s.setTextDatum(MC_DATUM);
 
-    // Barra de volumen: pista gris y relleno ámbar
-    const int x = CENTRO_X - 100, y = 196, ancho = 200, alto = 8;
+    display::fuente(vcr_x2);
+    s.setTextColor(theme::TEXTO, theme::FONDO);
+    s.drawString("BIBLIOTECA", CENTRO_X, 92);
+
+    // Barra de progreso
+    const int x = CENTRO_X - 120, y = 128, ancho = 240, alto = 8;
     s.fillRect(x, y, ancho, alto, theme::PISTA);
-    s.fillRect(x, y, ancho * nivel / maximo, alto, theme::ACENTO);
+    if (total > 0) s.fillRect(x, y, ancho * hechas / total, alto, theme::ACENTO);
 
     display::fuente(vcr_x1);
     s.setTextColor(theme::SECUNDARIO, theme::FONDO);
-    s.setTextDatum(MC_DATUM);
-    char texto[24];
-    snprintf(texto, sizeof(texto), pausado ? "PAUSA" : "VOL %d", nivel);
-    s.drawString(texto, CENTRO_X, 218);
+    char texto[32];
+    snprintf(texto, sizeof(texto), "%d / %d canciones", hechas, total);
+    s.drawString(texto, CENTRO_X, 158);
 
     display::presentar();
 }

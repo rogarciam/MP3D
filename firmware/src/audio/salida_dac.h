@@ -10,8 +10,17 @@ public:
     bool begin() override {
         n_ = 0;
         enviados_ = 0;
+        frames_ = 0;
         return true;
     }
+
+    // Silencio con fundido (para pausar sin «clic»)
+    void silenciar(bool si) { silencio_ = si; }
+    bool silenciado() const { return silencio_ && ganancia_ == 0; }
+
+    // Muestras entregadas desde begin() → posición en la canción
+    uint32_t frames() const { return frames_; }
+    uint32_t frecuencia() const { return hertz ? hertz : 44100; }
 
     bool SetRate(int hz) override {
         hertz = hz;
@@ -30,13 +39,14 @@ public:
         if (n_ == FRAMES && !vaciar(0)) return false;
 
         // Acerca la ganancia al objetivo poco a poco (~90 ms de 0 a máximo)
-        const int32_t obj = objetivo_;
+        const int32_t obj = silencio_ ? 0 : objetivo_;
         if (ganancia_ < obj) ganancia_ = min(ganancia_ + PASO_GANANCIA, obj);
         else if (ganancia_ > obj) ganancia_ = max(ganancia_ - PASO_GANANCIA, obj);
 
         bloque_[n_ * 2]     = (int16_t)((muestra[0] * ganancia_) >> 15);
         bloque_[n_ * 2 + 1] = (int16_t)((muestra[1] * ganancia_) >> 15);
         n_++;
+        frames_++;
         if (n_ == FRAMES) vaciar(0);
         return true;
     }
@@ -72,4 +82,6 @@ private:
     size_t enviados_ = 0;
     int32_t ganancia_ = 0;
     volatile int32_t objetivo_ = 0;
+    volatile bool silencio_ = false;
+    volatile uint32_t frames_ = 0;
 };

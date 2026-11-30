@@ -16,6 +16,7 @@ void cerrar();
 size_t nivel();                  // bytes guardados ahora mismo
 bool archivoLeido();             // ya se leyó todo el archivo (queda lo del búfer)
 uint32_t esperas();              // veces que el decodificador encontró el búfer vacío
+uint32_t duracionMs();           // duración de la canción abierta (0 = desconocida)
 
 AudioFileSource& fuente();       // lo que se le da al decodificador
 

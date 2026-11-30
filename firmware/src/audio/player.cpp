@@ -3,7 +3,6 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
-#include <math.h>
 #include <string.h>
 #include "audio/dac.h"
 #include "audio/lector_sd.h"
@@ -16,7 +15,7 @@ constexpr UBaseType_t PRIORIDAD = 6;           // la más alta de la aplicación
 constexpr size_t PRELLENADO = 64 * 1024;       // datos antes de empezar a sonar
 constexpr uint32_t PRELLENADO_MAX_MS = 2000;
 
-enum class TipoOrden : uint8_t { Reproducir, Pausa };
+enum class TipoOrden : uint8_t { Reproducir, Pausa, Parar };
 struct Orden {
     TipoOrden tipo;
     char ruta[192];
@@ -29,9 +28,14 @@ alignas(4) uint8_t memoriaMp3[AudioGeneratorMP3::preAllocSize()];
 AudioGeneratorMP3* mp3 = nullptr;
 SalidaDac salida;
 
-char rutaActual[192] = "";
-volatile bool repetir_ = false;
-volatile player::Estado est{false, false, 15, 0, 0, 0, 0};
+// Estado compartido con la UI (lo escribe solo la tarea de audio, salvo volumen)
+volatile bool sonando = false;
+volatile bool pausado = false;
+volatile int volumen_ = 15;
+volatile uint32_t posicionMs = 0, duracionMs = 0, terminadas = 0;
+volatile uint32_t huecos = 0, esperasSd = 0, nivelMinKB = 0;
+
+bool pausando = false;            // fundido de salida en curso antes de parar
 bool descartarHuecos = false;     // tras empezar/reanudar, el DAC venía vacío a propósito
 size_t nivelMin = SIZE_MAX;
 
@@ -42,9 +46,17 @@ float gananciaDe(int nivel) {
     return x * x;
 }
 
-void iniciar(const char* ruta) {
+void detener() {
     if (mp3->isRunning()) mp3->stop();
-    est.sonando = false;
+    lector_sd::cerrar();
+    sonando = false;
+    pausado = false;
+    pausando = false;
+    posicionMs = 0;
+}
+
+void iniciar(const char* ruta) {
+    detener();
     if (!lector_sd::abrir(ruta)) return;
 
     // Espera a tener margen antes de sonar (o a que el archivo sea corto)
@@ -54,18 +66,19 @@ void iniciar(const char* ruta) {
         vTaskDelay(pdMS_TO_TICKS(5));
     }
 
+    salida.silenciar(false);
     if (!mp3->begin(&lector_sd::fuente(), &salida)) {
         LOG("ERROR: el decodificador no acepta %s", ruta);
         lector_sd::cerrar();
         return;
     }
-    strlcpy(rutaActual, ruta, sizeof(rutaActual));
-    est.sonando = true;
-    est.pausado = false;
+    duracionMs = lector_sd::duracionMs();
+    sonando = true;
     descartarHuecos = true;
     nivelMin = SIZE_MAX;
-    LOG("Reproduciendo %s (prellenado %u KB en %lu ms)", ruta,
-        (unsigned)(lector_sd::nivel() / 1024), (unsigned long)(millis() - t0));
+    LOG("Reproduciendo %s (%lu s, prellenado %u KB en %lu ms)", ruta,
+        (unsigned long)(duracionMs / 1000), (unsigned)(lector_sd::nivel() / 1024),
+        (unsigned long)(millis() - t0));
 }
 
 void atender(const Orden& o) {
@@ -73,46 +86,57 @@ void atender(const Orden& o) {
         case TipoOrden::Reproducir:
             iniciar(o.ruta);
             break;
+        case TipoOrden::Parar:
+            detener();
+            break;
         case TipoOrden::Pausa:
-            if (!est.sonando) break;
-            est.pausado = !est.pausado;
-            if (!est.pausado) descartarHuecos = true;
+            if (!sonando) break;
+            if (!pausado) {               // pausar: primero bajar el volumen a 0
+                pausado = true;
+                pausando = true;
+                salida.silenciar(true);
+            } else {                      // reanudar: subir el volumen desde 0
+                pausado = false;
+                pausando = false;
+                salida.silenciar(false);
+                descartarHuecos = true;
+            }
             break;
     }
 }
 
 void tareaAudio(void*) {
     for (;;) {
-        // Sin música: dormir hasta que llegue una orden. Con música: solo mirar.
-        bool activo = est.sonando && !est.pausado;
+        // Sin música (o ya en pausa): dormir hasta que llegue una orden
+        bool activo = sonando && (!pausado || pausando);
         Orden o;
         if (xQueueReceive(ordenes, &o, activo ? 0 : portMAX_DELAY) == pdTRUE) {
             do { atender(o); } while (xQueueReceive(ordenes, &o, 0) == pdTRUE);
             continue;
         }
 
-        if (!mp3->loop()) {
-            // Fin de la canción
-            mp3->stop();
-            lector_sd::cerrar();
-            est.sonando = false;
-            est.terminadas++;
-            if (repetir_) iniciar(rutaActual);
+        if (!mp3->loop()) {   // fin de la canción
+            detener();
+            terminadas++;
             continue;
         }
 
+        if (pausando && salida.silenciado()) pausando = false;   // fundido acabado: parar
+
+        posicionMs = (uint32_t)((uint64_t)salida.frames() * 1000 / salida.frecuencia());
+
         uint32_t h = dac::huecos();
         if (descartarHuecos) descartarHuecos = false;
-        else est.huecos += h;
+        else huecos += h;
 
         if (!lector_sd::archivoLeido()) {
             size_t n = lector_sd::nivel();
             if (n < nivelMin) {
                 nivelMin = n;
-                est.nivelMinKB = n / 1024;
+                nivelMinKB = n / 1024;
             }
         }
-        est.esperasSd = lector_sd::esperas();
+        esperasSd = lector_sd::esperas();
 
         // El DAC está lleno: dormir hasta que haya hueco (~6 ms)
         salida.esperarHueco(20);
@@ -125,7 +149,7 @@ namespace player {
 bool begin() {
     if (!lector_sd::begin()) return false;
     mp3 = new AudioGeneratorMP3(memoriaMp3, sizeof(memoriaMp3));
-    salida.volumen(gananciaDe(est.volumen));
+    salida.volumen(gananciaDe(volumen_));
     ordenes = xQueueCreate(4, sizeof(Orden));
     xTaskCreatePinnedToCore(tareaAudio, "audio", 12288, nullptr, PRIORIDAD, nullptr,
                             CORE_AUDIO);
@@ -143,18 +167,21 @@ void alternarPausa() {
     xQueueSend(ordenes, &o, portMAX_DELAY);
 }
 
+void parar() {
+    Orden o{TipoOrden::Parar, ""};
+    xQueueSend(ordenes, &o, portMAX_DELAY);
+}
+
 void volumen(int nivel) {
     if (nivel < 0) nivel = 0;
     if (nivel > VOLUMEN_MAX) nivel = VOLUMEN_MAX;
-    est.volumen = nivel;
+    volumen_ = nivel;
     salida.volumen(gananciaDe(nivel));
 }
 
-void repetir(bool si) { repetir_ = si; }
-
 Estado estado() {
-    return Estado{est.sonando, est.pausado, est.volumen, est.huecos, est.esperasSd,
-                  est.nivelMinKB, est.terminadas};
+    return Estado{sonando, pausado, volumen_, posicionMs, duracionMs, terminadas,
+                  huecos, esperasSd, nivelMinKB};
 }
 
 }  // namespace player

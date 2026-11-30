@@ -1,5 +1,6 @@
 #include "ui/list_view.h"
 #include <math.h>
+#include <string.h>
 #include "library/texto.h"
 #include "ui/display.h"
 #include "ui/fonts/vcr_x1.h"
@@ -79,11 +80,22 @@ void ListView::dibujarFilas(TFT_eSprite& s, int x, uint16_t colorTexto, uint16_t
 
         char etiqueta[128], visible[128];
         etiqueta_(i, etiqueta, sizeof(etiqueta), ctx_);
+        const int xDerecha = x + display::ANCHO - MARGEN - (conBarra ? ANCHO_BARRA_SCROLL + 4 : 0);
+
+        // «Nombre\tValor»: el valor va a la derecha
+        char* valor = strchr(etiqueta, '\t');
+        if (valor) {
+            *valor++ = '\0';
+            s.setTextDatum(MR_DATUM);
+            s.drawString(valor, xDerecha, yCentro + 1);
+            s.setTextDatum(ML_DATUM);
+        }
         texto::recortar(etiqueta, visible, sizeof(visible), maxCaracteres);
         s.drawString(visible, x + MARGEN, yCentro + 1);
 
-        const int xDerecha = x + display::ANCHO - MARGEN - (conBarra ? ANCHO_BARRA_SCROLL + 4 : 0);
-        if (flechas_) {
+        if (valor) {
+            // ya pintado
+        } else if (flechas_) {
             s.drawString(">", xDerecha - ANCHO_CARACTER, yCentro + 1);
         } else if (i == marcada_) {
             // Icono de «sonando»: triángulo de play

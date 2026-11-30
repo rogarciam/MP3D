@@ -15,7 +15,8 @@ constexpr int32_t  CUENTAS_POR_CLIC = 2;
 constexpr bool     INVERTIR_GIRO = false;   // si horario sale negativo → true
 constexpr uint32_t ANTIRREBOTE_MS = 20;     // un botón tiene que estar estable esto
 constexpr uint32_t LARGA_MS = 600;          // a partir de aquí es pulsación larga
-constexpr uint32_t REPETIR_MS = 150;        // ritmo de repetición tras la larga
+constexpr uint32_t REPETIR_INICIAL_MS = 500; // margen tras la larga antes de repetir
+constexpr uint32_t REPETIR_MS = 150;        // ritmo de repetición después
 constexpr int      CORE_ENTRADA = 1;        // el audio irá en el otro núcleo
 constexpr UBaseType_t PRIORIDAD = 3;        // por encima de loop() (1)
 
@@ -79,7 +80,7 @@ void revisarBoton(EstadoBoton& b, uint32_t ahora) {
     if (!b.pulsado) return;
     if (!b.largaEnviada && ahora - b.desdePulsado >= LARGA_MS) {
         b.largaEnviada = true;
-        b.proximaRepeticion = ahora + REPETIR_MS;
+        b.proximaRepeticion = ahora + REPETIR_INICIAL_MS;
         enviar(input::Tipo::Larga, b.id, 0, ahora);
     } else if (b.largaEnviada && (int32_t)(ahora - b.proximaRepeticion) >= 0) {
         b.proximaRepeticion += REPETIR_MS;

@@ -4,21 +4,20 @@
 // - La barra de selección se desliza entre filas en vez de saltar.
 // - La lista se desplaza sola cuando la selección llega al borde.
 // - El texto bajo la barra se ve en negativo aunque esté a medio camino.
+// - Si la etiqueta lleva un tabulador («Aleatorio\tNo»), lo de después se
+//   alinea a la derecha (valores de opciones).
 #pragma once
 #include <TFT_eSPI.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "ui/vista.h"
 
 namespace ui {
 
-// Geometría común: cabecera arriba y 8 filas debajo
-constexpr int ALTO_CABECERA = 28;
-constexpr int Y_LISTA = 30;
 constexpr int ALTO_FILA = 26;
 constexpr int FILAS_VISIBLES = 8;
-constexpr int ALTO_LISTA = 240 - Y_LISTA;
 
-class ListView {
+class ListView : public Vista {
 public:
     // Texto de la fila i (en UTF-8). ctx es lo que se pase en configurar()
     using Etiqueta = void (*)(int i, char* buf, size_t tam, void* ctx);
@@ -30,9 +29,9 @@ public:
     int total() const { return total_; }
     void marcar(int i) { marcada_ = i; }    // fila con el icono de «sonando»
 
-    bool animando() const;
-    void avanzar(uint32_t dtMs);            // avanza la animación
-    void dibujar(TFT_eSprite& s, int desplazX) const;
+    bool animando() const override;
+    void avanzar(uint32_t dtMs) override;   // avanza la animación
+    void dibujar(TFT_eSprite& s, int desplazX) const override;
 
 private:
     void dibujarFilas(TFT_eSprite& s, int x, uint16_t texto, uint16_t fondo) const;

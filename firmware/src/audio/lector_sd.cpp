@@ -5,6 +5,7 @@
 #include <freertos/semphr.h>
 #include <freertos/stream_buffer.h>
 #include <freertos/task.h>
+#include "audio/mp3_info.h"
 #include "system/log.h"
 
 namespace {
@@ -21,6 +22,7 @@ File archivo;
 volatile bool activo = false;                // hay archivo que leer
 volatile bool leido = false;                 // se llegó al final del archivo
 volatile uint32_t esperas_ = 0;
+uint32_t duracion_ = 0;
 uint8_t bloque[BLOQUE];
 
 // Salta la etiqueta ID3v2 del principio (títulos, portada...): no es audio
@@ -118,6 +120,7 @@ bool abrir(const char* ruta) {
     bool ok = (bool)archivo;
     if (ok) {
         saltarId3(archivo);
+        duracion_ = mp3_info::duracionMs(archivo);
         leido = false;
         esperas_ = 0;
         fuente_.reiniciar();
@@ -132,6 +135,7 @@ bool abrir(const char* ruta) {
 size_t nivel() { return xStreamBufferBytesAvailable(flujo); }
 bool archivoLeido() { return leido; }
 uint32_t esperas() { return esperas_; }
+uint32_t duracionMs() { return duracion_; }
 AudioFileSource& fuente() { return fuente_; }
 
 }  // namespace lector_sd

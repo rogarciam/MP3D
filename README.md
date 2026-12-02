@@ -59,6 +59,10 @@ El firmware se desarrolla por fases. Cada una se prueba en el dispositivo real a
 - [ ] Ajustes: brillo, tema y batería
 - [ ] Navegación por álbumes y artistas
 
+> **Batería:** para ver el nivel hay que soldar el divisor de tensión (R1/R2) de la placa.
+> El firmware ya lo tiene preparado. Esto y otros pendientes de hardware, junto con las ideas
+> para una PCB v2 (formato fino, Bluetooth), están en [`hardware/PENDIENTES.md`](hardware/PENDIENTES.md).
+
 ## Estructura del repositorio
 
 ```
@@ -67,6 +71,7 @@ hardware/
   kicad/     Esquemático, PCB y Gerbers de producción (Produccion_V1)
   datasheets/
   mecanica/  Modelos 3D de la rueda (encoder THQWGD001C)
+  PENDIENTES.md  Lo que falta en la placa actual e ideas para la v2
 docs/        Mapa de pines, requisitos y fotos del dispositivo
 pc-tool/     e-tunes, la herramienta de PC para preparar la SD (sin terminar)
 ```

@@ -19,6 +19,7 @@
 #include "pins.h"
 #include "power/reset_info.h"
 #include "storage/sd_card.h"
+#include "system/ajustes.h"
 #include "system/log.h"
 #include "ui/app.h"
 #include "ui/backlight.h"
@@ -36,7 +37,7 @@ constexpr uint32_t REINTENTO_SD_MS = 500;
 void cambiarPantalla(void (*dibujar)()) {
     backlight::fadeTo(0.0f, FUNDIDO_CAMBIO_MS);
     dibujar();
-    backlight::fadeTo(theme::BRILLO_POR_DEFECTO, FUNDIDO_CAMBIO_MS);
+    backlight::fadeTo(ajustes::nivelBrillo(), FUNDIDO_CAMBIO_MS);
 }
 
 void esperarTarjeta() {
@@ -57,7 +58,7 @@ void progresoBiblioteca(int hechas, int total) {
         visible = true;
         backlight::fadeTo(0.0f, FUNDIDO_CAMBIO_MS);
         screens::biblioteca(hechas, total);
-        backlight::fadeTo(theme::BRILLO_POR_DEFECTO, FUNDIDO_CAMBIO_MS);
+        backlight::fadeTo(ajustes::nivelBrillo(), FUNDIDO_CAMBIO_MS);
         ultimo = millis();
     } else if (hechas == total || millis() - ultimo >= 120) {
         screens::biblioteca(hechas, total);
@@ -74,12 +75,14 @@ void setup() {
     logsys::begin();
     LOG("MP3D arrancando");
     reset_info::registrar();
+    ajustes::cargar();
+    theme::aplicarTema(ajustes::valores().tema);
     backlight::begin();
 
     // 2. Pantalla, a oscuras
     if (!display::begin()) {
         // Sin lienzo no se puede dibujar nada; al menos que se vea encendido
-        backlight::set(theme::BRILLO_POR_DEFECTO);
+        backlight::set(ajustes::nivelBrillo());
         return;
     }
     screens::logo();
@@ -87,7 +90,7 @@ void setup() {
     delay(PAUSA_MS);
 
     // 3. Aparece el logo
-    backlight::fadeTo(theme::BRILLO_POR_DEFECTO, FUNDIDO_LOGO_MS);
+    backlight::fadeTo(ajustes::nivelBrillo(), FUNDIDO_LOGO_MS);
     LOG("Logo visible");
     delay(PAUSA_MS);
 
@@ -110,7 +113,7 @@ void setup() {
     // 7. Al menú principal
     backlight::fadeTo(0.0f, FUNDIDO_CAMBIO_MS);
     app::begin();
-    backlight::fadeTo(theme::BRILLO_POR_DEFECTO, FUNDIDO_CAMBIO_MS);
+    backlight::fadeTo(ajustes::nivelBrillo(), FUNDIDO_CAMBIO_MS);
 }
 
 void loop() {

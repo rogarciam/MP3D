@@ -5,7 +5,11 @@
 #include "input/input.h"
 #include "library/library.h"
 #include "playback/cola.h"
+#include "power/bateria.h"
+#include "system/ajustes.h"
 #include "system/log.h"
+#include "ui/backlight.h"
+#include "ui/deslizador.h"
 #include "ui/display.h"
 #include "ui/fonts/vcr_x1.h"
 #include "ui/list_view.h"
@@ -21,17 +25,24 @@ constexpr int PROFUNDIDAD_MAX = 4;
 
 // --- Pantallas -------------------------------------------------------------------
 
-enum class Pantalla : uint8_t { Menu, Canciones, Reproduciendo };
+enum class Pantalla : uint8_t { Menu, Canciones, Reproduciendo, Ajustes, Brillo };
 
 // Menú principal: solo lo que funciona entero. «Reproduciendo» aparece
 // únicamente cuando hay algo en la cola.
-enum ItemMenu : uint8_t { ITEM_CANCIONES, ITEM_ALEATORIO, ITEM_REPETIR, ITEM_REPRODUCIENDO };
-ItemMenu itemsMenu[4];
+enum ItemMenu : uint8_t {
+    ITEM_CANCIONES, ITEM_ALEATORIO, ITEM_REPETIR, ITEM_AJUSTES, ITEM_REPRODUCIENDO
+};
+ItemMenu itemsMenu[5];
 int numItems = 0;
+
+// Ajustes (la batería no aparece: falta soldar su divisor de tensión)
+enum ItemAjustes : uint8_t { AJ_BRILLO, AJ_TEMA, NUM_AJUSTES };
 
 ui::ListView listaMenu;
 ui::ListView listaCanciones;
+ui::ListView listaAjustes;
 ui::NowPlaying reproduciendo;
+ui::Deslizador deslizadorBrillo;
 
 const char* textoRepetir() {
     switch (cola::repetir()) {
@@ -46,7 +57,15 @@ void etiquetaMenu(int i, char* buf, size_t tam, void*) {
         case ITEM_CANCIONES:     strlcpy(buf, "Canciones", tam); break;
         case ITEM_ALEATORIO:     snprintf(buf, tam, "Aleatorio\t%s", cola::aleatorio() ? "S\xC3\xAD" : "No"); break;
         case ITEM_REPETIR:       snprintf(buf, tam, "Repetir\t%s", textoRepetir()); break;
+        case ITEM_AJUSTES:       strlcpy(buf, "Ajustes", tam); break;
         case ITEM_REPRODUCIENDO: strlcpy(buf, "Reproduciendo", tam); break;
+    }
+}
+
+void etiquetaAjuste(int i, char* buf, size_t tam, void*) {
+    switch (i) {
+        case AJ_BRILLO: snprintf(buf, tam, "Brillo\t%u", ajustes::valores().brillo); break;
+        case AJ_TEMA:   snprintf(buf, tam, "Tema\t%s", theme::TEMAS[ajustes::valores().tema].nombre); break;
     }
 }
 
@@ -59,6 +78,7 @@ void reconstruirMenu() {
     itemsMenu[numItems++] = ITEM_CANCIONES;
     itemsMenu[numItems++] = ITEM_ALEATORIO;
     itemsMenu[numItems++] = ITEM_REPETIR;
+    itemsMenu[numItems++] = ITEM_AJUSTES;
     if (cola::actual() >= 0) itemsMenu[numItems++] = ITEM_REPRODUCIENDO;
     listaMenu.configurar(numItems, etiquetaMenu, nullptr, true, "");
 }
@@ -67,6 +87,8 @@ ui::Vista& vista(Pantalla p) {
     switch (p) {
         case Pantalla::Menu:      return listaMenu;
         case Pantalla::Canciones: return listaCanciones;
+        case Pantalla::Ajustes:   return listaAjustes;
+        case Pantalla::Brillo:    return deslizadorBrillo;
         default:                  return reproduciendo;
     }
 }
@@ -75,8 +97,22 @@ const char* titulo(Pantalla p) {
     switch (p) {
         case Pantalla::Menu:      return "MP3D";
         case Pantalla::Canciones: return "Canciones";
+        case Pantalla::Ajustes:   return "Ajustes";
+        case Pantalla::Brillo:    return "Brillo";
         default:                  return "Reproduciendo";
     }
+}
+
+bool esLista(Pantalla p) {
+    return p == Pantalla::Menu || p == Pantalla::Canciones || p == Pantalla::Ajustes;
+}
+
+// Guarda el modo de la cola en los ajustes (se recuerda al apagar)
+void guardarModo() {
+    ajustes::Valores& v = ajustes::valores();
+    v.aleatorio = cola::aleatorio() ? 1 : 0;
+    v.repetir = (uint8_t)cola::repetir();
+    ajustes::guardarLuego();
 }
 
 // --- Estado de la navegación -------------------------------------------------------
@@ -169,6 +205,7 @@ void enter() {
                     break;
                 case ITEM_ALEATORIO:
                     cola::aleatorio(!cola::aleatorio());
+                    guardarModo();
                     if (cola::actual() >= 0)
                         reproduciendo.cancion(cola::actual(), cola::posicion() + 1, cola::total(), textoModo());
                     contenidoSucio = true;
@@ -178,15 +215,36 @@ void enter() {
                     cola::repetir(r == cola::Repetir::No ? cola::Repetir::Una
                                   : r == cola::Repetir::Una ? cola::Repetir::Todas
                                                             : cola::Repetir::No);
+                    guardarModo();
                     if (cola::actual() >= 0)
                         reproduciendo.cancion(cola::actual(), cola::posicion() + 1, cola::total(), textoModo());
                     contenidoSucio = true;
                     break;
                 }
+                case ITEM_AJUSTES:
+                    irA(Pantalla::Ajustes);
+                    break;
                 case ITEM_REPRODUCIENDO:
                     irA(Pantalla::Reproduciendo);
                     break;
             }
+            break;
+        case Pantalla::Ajustes:
+            if (listaAjustes.seleccion() == AJ_BRILLO) {
+                deslizadorBrillo.configurar(ajustes::BRILLO_MIN, ajustes::BRILLO_MAX,
+                                            ajustes::valores().brillo);
+                irA(Pantalla::Brillo);
+            } else {   // Tema: pasa al siguiente color y se redibuja todo
+                ajustes::Valores& v = ajustes::valores();
+                v.tema = (uint8_t)((v.tema + 1) % theme::NUM_TEMAS);
+                theme::aplicarTema(v.tema);
+                ajustes::guardarLuego();
+                cabeceraSucia = true;
+                contenidoSucio = true;
+            }
+            break;
+        case Pantalla::Brillo:
+            volver(false);   // ENTER también confirma
             break;
         case Pantalla::Canciones: {
             if (library::total() == 0) break;
@@ -216,8 +274,17 @@ void atender(const input::Evento& e) {
             if (enReproduccion) {
                 int v = player::estado().volumen + e.pasos;   // volumen: sin aceleración
                 player::volumen(v);
-                reproduciendo.volumen(player::estado().volumen, player::VOLUMEN_MAX);
-            } else {
+                v = player::estado().volumen;
+                reproduciendo.volumen(v, player::VOLUMEN_MAX);
+                ajustes::valores().volumen = (uint8_t)v;
+                ajustes::guardarLuego();
+            } else if (actual() == Pantalla::Brillo) {
+                if (deslizadorBrillo.mover(e.pasos)) {   // la luz cambia en directo
+                    ajustes::valores().brillo = (uint8_t)deslizadorBrillo.valor();
+                    backlight::set(ajustes::nivelBrillo());
+                    ajustes::guardarLuego();
+                }
+            } else if (esLista(actual())) {
                 static_cast<ui::ListView&>(vista(actual())).mover(acelerar(e.pasos, e.ms));
                 contenidoSucio = true;
             }
@@ -274,6 +341,16 @@ void dibujarCabecera(TFT_eSprite& s) {
     } else if (sonando) {
         s.fillTriangle(x, yc - 6, x, yc + 6, x + 10, yc, theme::ACENTO);
     }
+
+    // Batería a la derecha (solo si se puede medir: hace falta el divisor)
+    if (bateria::disponible()) {
+        const int bx = display::ANCHO - 34, ancho = 22, alto = 11;
+        const int pct = bateria::porcentaje();
+        const uint16_t color = pct <= 15 ? theme::rgb(255, 60, 40) : theme::TEXTO;
+        s.drawRect(bx, yc - alto / 2, ancho, alto, color);
+        s.fillRect(bx + ancho, yc - 2, 2, 5, color);   // borne
+        s.fillRect(bx + 2, yc - alto / 2 + 2, (ancho - 4) * pct / 100, alto - 4, color);
+    }
     s.fillRect(0, ui::ALTO_CABECERA, display::ANCHO, ui::Y_LISTA - ui::ALTO_CABECERA, theme::ACENTO);
 }
 
@@ -313,9 +390,18 @@ bool necesitaCompleto() {
 namespace app {
 
 void begin() {
+    // Lo que se recuerda de la última vez
+    const ajustes::Valores& v = ajustes::valores();
+    cola::aleatorio(v.aleatorio != 0);
+    cola::repetir(v.repetir == 1 ? cola::Repetir::Una
+                  : v.repetir == 2 ? cola::Repetir::Todas : cola::Repetir::No);
+    player::volumen(v.volumen);
+    bateria::begin();
+
     reconstruirMenu();
     listaCanciones.configurar(library::total(), etiquetaCancion, nullptr, false,
                               "No hay canciones");
+    listaAjustes.configurar(NUM_AJUSTES, etiquetaAjuste, nullptr, true, "");
     terminadasVistas = player::estado().terminadas;
     dibujarCompleto(millis());
     contenidoSucio = false;
@@ -336,8 +422,15 @@ void loop() {
         do { atender(e); } while (input::leer(e, 0));
     }
 
-    // 2. Reproductor
+    // 2. Reproductor, ajustes pendientes de guardar y batería
     revisarReproductor();
+    ajustes::atender();
+    static int ultimaBateria = -2;
+    bateria::atender();
+    if (bateria::porcentaje() != ultimaBateria) {
+        ultimaBateria = bateria::porcentaje();
+        cabeceraSucia = true;
+    }
 
     // 3. Fotograma
     ahora = millis();

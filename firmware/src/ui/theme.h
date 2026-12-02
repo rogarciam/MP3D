@@ -1,4 +1,5 @@
-// Colores y medidas comunes a todas las pantallas.
+// Colores comunes a todas las pantallas.
+// El color de acento depende del tema elegido en Ajustes; el resto es fijo.
 #pragma once
 #include <stdint.h>
 
@@ -12,9 +13,17 @@ constexpr uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) {
 constexpr uint16_t FONDO      = rgb(0, 0, 0);
 constexpr uint16_t TEXTO      = rgb(255, 255, 255);
 constexpr uint16_t SECUNDARIO = rgb(140, 140, 140);
-constexpr uint16_t ACENTO     = rgb(255, 160, 0);   // ámbar, estilo menú de VCR
 constexpr uint16_t PISTA      = rgb(45, 45, 45);    // fondo de barras
 
-constexpr float BRILLO_POR_DEFECTO = 0.8f;          // se hará ajustable en la fase 6
+extern uint16_t ACENTO;   // barra de selección, rayas, iconos (según el tema)
+
+struct Tema {
+    const char* nombre;
+    uint16_t acento;
+};
+constexpr int NUM_TEMAS = 4;
+extern const Tema TEMAS[NUM_TEMAS];
+
+void aplicarTema(int indice);
 
 }  // namespace theme

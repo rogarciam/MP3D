@@ -55,7 +55,7 @@ El firmware se desarrolla por fases. Cada una se prueba en el dispositivo real a
 - [ ] Rueda y botones
 - [x] Reproducción de audio sin cortes
 - [x] Menú principal y lista de canciones
-- [ ] Pantalla de reproducción: play/pausa, siguiente/anterior, volumen, aleatorio y repetir
+- [x] Pantalla de reproducción: play/pausa, siguiente/anterior, volumen, aleatorio y repetir
 - [ ] Ajustes: brillo, tema y batería
 - [ ] Navegación por álbumes y artistas
 

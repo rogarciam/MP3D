@@ -56,7 +56,7 @@ El firmware se desarrolla por fases. Cada una se prueba en el dispositivo real a
 - [x] Reproducción de audio sin cortes
 - [x] Menú principal y lista de canciones
 - [x] Pantalla de reproducción: play/pausa, siguiente/anterior, volumen, aleatorio y repetir
-- [ ] Ajustes: brillo, tema y batería
+- [x] Ajustes: brillo y tema, que se recuerdan al apagar (la batería, a falta de soldar el divisor)
 - [ ] Navegación por álbumes y artistas
 
 > **Batería:** para ver el nivel hay que soldar el divisor de tensión (R1/R2) de la placa.

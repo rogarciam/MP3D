@@ -72,6 +72,7 @@ hardware/
   datasheets/
   mecanica/  Modelos 3D de la rueda (encoder THQWGD001C)
   PENDIENTES.md  Lo que falta en la placa actual e ideas para la v2
+  PCB_V2.md      Planteamiento de la v2 en formato «stick»
 docs/        Mapa de pines, requisitos y fotos del dispositivo
 pc-tool/     e-tunes, la herramienta de PC para preparar la SD (sin terminar)
 ```

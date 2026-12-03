@@ -18,6 +18,8 @@ Opciones para la alimentación (elegir una):
 
 ## 2. Ideas para una PCB v2
 
+> El planteamiento detallado (formato «stick», rueda, riesgos, pasos y coste) está en [`PCB_V2.md`](PCB_V2.md).
+
 ### Formato fino: el aparato del tamaño de la pantalla
 Que el contorno lo marquen la pantalla y la zona de la rueda y los botones, como un iPod.
 Para eso la placa deja de llevar módulos enchufados y monta los componentes directamente:
@@ -28,7 +30,7 @@ Para eso la placa deja de llevar módulos enchufados y monta los componentes dir
 | Módulo DAC PCM5102A | Chip **PCM5102A** en la placa, con su jack |
 | Módulo lector microSD | Zócalo **microSD SMD** |
 | Módulo TP4056 + interruptor que mete 5 V en la batería | Cargador con **gestión de alimentación** (power path): carga y alimenta a la vez sin dañar la batería = el «modo docking» de la lista de ideas, con pin de **CHRG** para mostrar «cargando» |
-| Regulador AMS1117 del DevKit | **Buck-boost a 3,3 V**: tensión estable con la batería llena o casi vacía |
+| Regulador AMS1117 del DevKit | **LDO de baja caída y bajo ruido** (ver por qué en `PCB_V2.md`; un buck-boost sería la alternativa) |
 | 3 celdas 20650 (20 mm de grosor) | **Batería LiPo plana** (tipo «pouch», 5–8 mm). Es lo que más marca el grosor final |
 
 Notas:

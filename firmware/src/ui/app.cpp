@@ -8,6 +8,7 @@
 #include "power/bateria.h"
 #include "system/ajustes.h"
 #include "system/log.h"
+#include "library/texto.h"
 #include "ui/backlight.h"
 #include "ui/deslizador.h"
 #include "ui/display.h"
@@ -21,25 +22,32 @@ namespace {
 constexpr uint32_t FOTOGRAMA_MS = 16;      // tope de ~60 fps
 constexpr uint32_t TRANSICION_MS = 220;    // deslizamiento entre pantallas
 constexpr uint32_t ANTERIOR_REINICIA_MS = 3000;   // «anterior» tras 3 s = al principio
-constexpr int PROFUNDIDAD_MAX = 4;
+constexpr int PROFUNDIDAD_MAX = 6;   // Menú > Artistas > Álbumes > Canciones > Reproduciendo
 
 // --- Pantallas -------------------------------------------------------------------
 
-enum class Pantalla : uint8_t { Menu, Canciones, Reproduciendo, Ajustes, Brillo };
+enum class Pantalla : uint8_t {
+    Menu, Artistas, AlbumesArtista, Albumes, Canciones, CancionesGrupo, Reproduciendo, Ajustes, Brillo
+};
 
 // Menú principal: solo lo que funciona entero. «Reproduciendo» aparece
 // únicamente cuando hay algo en la cola.
 enum ItemMenu : uint8_t {
-    ITEM_CANCIONES, ITEM_ALEATORIO, ITEM_REPETIR, ITEM_AJUSTES, ITEM_REPRODUCIENDO
+    ITEM_ARTISTAS, ITEM_ALBUMES, ITEM_CANCIONES, ITEM_ALEATORIO, ITEM_REPETIR, ITEM_AJUSTES,
+    ITEM_REPRODUCIENDO
 };
-ItemMenu itemsMenu[5];
+ItemMenu itemsMenu[7];
 int numItems = 0;
 
 // Ajustes (la batería no aparece: falta soldar su divisor de tensión)
 enum ItemAjustes : uint8_t { AJ_BRILLO, AJ_TEMA, NUM_AJUSTES };
 
 ui::ListView listaMenu;
-ui::ListView listaCanciones;
+ui::ListView listaArtistas;
+ui::ListView listaAlbumesArtista;   // álbumes del artista elegido
+ui::ListView listaAlbumes;
+ui::ListView listaCanciones;        // todas
+ui::ListView listaGrupo;            // las de un álbum o un artista
 ui::ListView listaAjustes;
 ui::NowPlaying reproduciendo;
 ui::Deslizador deslizadorBrillo;
@@ -54,6 +62,8 @@ const char* textoRepetir() {
 
 void etiquetaMenu(int i, char* buf, size_t tam, void*) {
     switch (itemsMenu[i]) {
+        case ITEM_ARTISTAS:      strlcpy(buf, "Artistas", tam); break;
+        case ITEM_ALBUMES:       strlcpy(buf, "\xC3\x81lbumes", tam); break;
         case ITEM_CANCIONES:     strlcpy(buf, "Canciones", tam); break;
         case ITEM_ALEATORIO:     snprintf(buf, tam, "Aleatorio\t%s", cola::aleatorio() ? "S\xC3\xAD" : "No"); break;
         case ITEM_REPETIR:       snprintf(buf, tam, "Repetir\t%s", textoRepetir()); break;
@@ -73,8 +83,67 @@ void etiquetaCancion(int i, char* buf, size_t tam, void*) {
     strlcpy(buf, library::cancion(i).titulo, tam);
 }
 
+// --- Artistas, álbumes y la lista de canciones de uno de ellos ---
+
+// Canciones que muestra listaGrupo (apunta a las listas de la biblioteca)
+const uint16_t* grupo = nullptr;
+int numGrupo = 0;
+char tituloGrupo[64] = "";      // cabecera: nombre del álbum o del artista
+
+// Álbumes del artista elegido
+int artistaVisto = -1;
+const library::Grupo* albumesArtista = nullptr;
+int numAlbumesArtista = 0;
+bool conTodas = false;          // primera fila «Todas»: solo si tiene varios álbumes
+char tituloArtista[64] = "";
+
+void etiquetaArtista(int i, char* buf, size_t tam, void*) {
+    strlcpy(buf, library::nombreArtista(i), tam);
+}
+
+void etiquetaAlbum(int i, char* buf, size_t tam, void*) {
+    strlcpy(buf, library::nombreAlbum(i), tam);
+}
+
+void etiquetaAlbumArtista(int i, char* buf, size_t tam, void*) {
+    if (conTodas) {
+        if (i == 0) {
+            strlcpy(buf, "Todas las canciones", tam);
+            return;
+        }
+        i--;
+    }
+    int n;
+    const uint16_t* lista = library::cancionesArtista(artistaVisto, n);
+    strlcpy(buf, library::nombreAlbumDe(lista[albumesArtista[i].inicio]), tam);
+}
+
+void etiquetaGrupo(int i, char* buf, size_t tam, void*) {
+    strlcpy(buf, library::cancion(grupo[i]).titulo, tam);
+}
+
+// Marca en listaGrupo la canción que suena, si está en ella
+void marcarGrupo() {
+    const int a = cola::actual();
+    int fila = -1;
+    for (int i = 0; a >= 0 && i < numGrupo; i++) {
+        if (grupo[i] == a) {
+            fila = i;
+            break;
+        }
+    }
+    listaGrupo.marcar(fila);
+}
+
+// Recorta un nombre para que quepa en la cabecera, entre los iconos
+void tituloCabecera(const char* nombre, char* destino, size_t tam) {
+    texto::recortar(nombre, destino, tam, 18);
+}
+
 void reconstruirMenu() {
     numItems = 0;
+    itemsMenu[numItems++] = ITEM_ARTISTAS;
+    itemsMenu[numItems++] = ITEM_ALBUMES;
     itemsMenu[numItems++] = ITEM_CANCIONES;
     itemsMenu[numItems++] = ITEM_ALEATORIO;
     itemsMenu[numItems++] = ITEM_REPETIR;
@@ -85,8 +154,12 @@ void reconstruirMenu() {
 
 ui::Vista& vista(Pantalla p) {
     switch (p) {
-        case Pantalla::Menu:      return listaMenu;
-        case Pantalla::Canciones: return listaCanciones;
+        case Pantalla::Menu:           return listaMenu;
+        case Pantalla::Artistas:       return listaArtistas;
+        case Pantalla::AlbumesArtista: return listaAlbumesArtista;
+        case Pantalla::Albumes:        return listaAlbumes;
+        case Pantalla::Canciones:      return listaCanciones;
+        case Pantalla::CancionesGrupo: return listaGrupo;
         case Pantalla::Ajustes:   return listaAjustes;
         case Pantalla::Brillo:    return deslizadorBrillo;
         default:                  return reproduciendo;
@@ -95,8 +168,12 @@ ui::Vista& vista(Pantalla p) {
 
 const char* titulo(Pantalla p) {
     switch (p) {
-        case Pantalla::Menu:      return "MP3D";
-        case Pantalla::Canciones: return "Canciones";
+        case Pantalla::Menu:           return "MP3D";
+        case Pantalla::Artistas:       return "Artistas";
+        case Pantalla::AlbumesArtista: return tituloArtista;
+        case Pantalla::Albumes:        return "\xC3\x81lbumes";
+        case Pantalla::Canciones:      return "Canciones";
+        case Pantalla::CancionesGrupo: return tituloGrupo;
         case Pantalla::Ajustes:   return "Ajustes";
         case Pantalla::Brillo:    return "Brillo";
         default:                  return "Reproduciendo";
@@ -104,7 +181,7 @@ const char* titulo(Pantalla p) {
 }
 
 bool esLista(Pantalla p) {
-    return p == Pantalla::Menu || p == Pantalla::Canciones || p == Pantalla::Ajustes;
+    return p != Pantalla::Reproduciendo && p != Pantalla::Brillo;
 }
 
 // Guarda el modo de la cola en los ajustes (se recuerda al apagar)
@@ -170,6 +247,7 @@ void sonarActual() {
     if (i < 0) {
         player::parar();
         listaCanciones.marcar(-1);
+        listaGrupo.marcar(-1);
         reconstruirMenu();
         if (actual() == Pantalla::Reproduciendo) volver(false);
         contenidoSucio = true;
@@ -177,15 +255,43 @@ void sonarActual() {
     }
     player::reproducir(library::cancion(i).ruta);
     listaCanciones.marcar(i);
+    marcarGrupo();
     reproduciendo.cancion(i, cola::posicion() + 1, cola::total(), textoModo());
     contenidoSucio = true;
 }
 
-void empezarEn(int indice) {
+// Empieza a sonar «lista» (nullptr = toda la biblioteca) desde su elemento «pos»
+void empezarEn(const uint16_t* lista, int n, int pos) {
     const bool habiaCola = cola::actual() >= 0;
-    cola::empezar(indice, library::total());
+    cola::empezar(lista, n, pos);
     sonarActual();
     if (!habiaCola) reconstruirMenu();   // aparece «Reproduciendo»
+}
+
+// Abre la lista de canciones de un álbum o artista
+void abrirGrupo(const uint16_t* lista, int n, const char* nombre) {
+    grupo = lista;
+    numGrupo = n;
+    tituloCabecera(nombre, tituloGrupo, sizeof(tituloGrupo));
+    listaGrupo.configurar(n, etiquetaGrupo, nullptr, false, "No hay canciones");
+    marcarGrupo();
+    irA(Pantalla::CancionesGrupo);
+}
+
+// Abre un artista: si solo tiene un álbum, directamente sus canciones
+void abrirArtista(int g) {
+    artistaVisto = g;
+    numAlbumesArtista = library::albumesDeArtista(g, albumesArtista);
+    int n;
+    const uint16_t* lista = library::cancionesArtista(g, n);
+    if (numAlbumesArtista <= 1) {
+        abrirGrupo(lista, n, library::nombreArtista(g));
+        return;
+    }
+    conTodas = true;
+    tituloCabecera(library::nombreArtista(g), tituloArtista, sizeof(tituloArtista));
+    listaAlbumesArtista.configurar(numAlbumesArtista + 1, etiquetaAlbumArtista, nullptr, true, "");
+    irA(Pantalla::AlbumesArtista);
 }
 
 void anterior() {
@@ -200,6 +306,12 @@ void enter() {
     switch (actual()) {
         case Pantalla::Menu:
             switch (itemsMenu[listaMenu.seleccion()]) {
+                case ITEM_ARTISTAS:
+                    irA(Pantalla::Artistas);
+                    break;
+                case ITEM_ALBUMES:
+                    irA(Pantalla::Albumes);
+                    break;
                 case ITEM_CANCIONES:
                     irA(Pantalla::Canciones);
                     break;
@@ -246,10 +358,41 @@ void enter() {
         case Pantalla::Brillo:
             volver(false);   // ENTER también confirma
             break;
+        case Pantalla::Artistas:
+            if (library::numArtistas() > 0) abrirArtista(listaArtistas.seleccion());
+            break;
+        case Pantalla::AlbumesArtista: {
+            const int fila = listaAlbumesArtista.seleccion();
+            int n;
+            const uint16_t* lista = library::cancionesArtista(artistaVisto, n);
+            if (conTodas && fila == 0) {
+                abrirGrupo(lista, n, library::nombreArtista(artistaVisto));
+            } else {
+                const library::Grupo& a = albumesArtista[fila - (conTodas ? 1 : 0)];
+                abrirGrupo(lista + a.inicio, a.numero, library::nombreAlbumDe(lista[a.inicio]));
+            }
+            break;
+        }
+        case Pantalla::Albumes:
+            if (library::numAlbumes() > 0) {
+                const int g = listaAlbumes.seleccion();
+                int n;
+                const uint16_t* lista = library::cancionesAlbum(g, n);
+                abrirGrupo(lista, n, library::nombreAlbum(g));
+            }
+            break;
         case Pantalla::Canciones: {
             if (library::total() == 0) break;
             const int i = listaCanciones.seleccion();
-            if (i != cola::actual()) empezarEn(i);   // la que ya suena: solo ir a verla
+            if (i != cola::actual()) empezarEn(nullptr, library::total(), i);   // la que ya suena: solo ir a verla
+            irA(Pantalla::Reproduciendo);
+            break;
+        }
+        case Pantalla::CancionesGrupo: {
+            if (numGrupo == 0) break;
+            const int fila = listaGrupo.seleccion();
+            // Suena solo este álbum/artista; la que ya suena: solo ir a verla
+            if (grupo[fila] != cola::actual()) empezarEn(grupo, numGrupo, fila);
             irA(Pantalla::Reproduciendo);
             break;
         }
@@ -399,6 +542,9 @@ void begin() {
     bateria::begin();
 
     reconstruirMenu();
+    listaArtistas.configurar(library::numArtistas(), etiquetaArtista, nullptr, true,
+                             "No hay canciones");
+    listaAlbumes.configurar(library::numAlbumes(), etiquetaAlbum, nullptr, true, "No hay canciones");
     listaCanciones.configurar(library::total(), etiquetaCancion, nullptr, false,
                               "No hay canciones");
     listaAjustes.configurar(NUM_AJUSTES, etiquetaAjuste, nullptr, true, "");

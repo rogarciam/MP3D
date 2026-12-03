@@ -5,6 +5,7 @@
 namespace {
 constexpr int MAX = 4000;          // igual que la biblioteca
 
+uint16_t base[MAX];                // la lista tal cual se eligió (álbum, artista, todas)
 uint16_t orden[MAX];               // índices de la biblioteca en orden de reproducción
 int numero = 0;
 int pos = -1;
@@ -21,30 +22,31 @@ void barajar(int desde) {
     }
 }
 
-// Reconstruye el orden con «indice» en la posición actual
-void reordenar(int indice) {
-    for (int i = 0; i < numero; i++) orden[i] = (uint16_t)i;
+// Reconstruye el orden con base[p] como canción actual
+void reordenar(int p) {
+    for (int i = 0; i < numero; i++) orden[i] = base[i];
     if (aleatorio_) {
         // La canción actual va primero y el resto se baraja detrás
-        orden[indice] = orden[0];
-        orden[0] = (uint16_t)indice;
+        orden[p] = orden[0];
+        orden[0] = base[p];
         barajar(1);
         pos = 0;
     } else {
-        pos = indice;
+        pos = p;
     }
 }
 }  // namespace
 
 namespace cola {
 
-void empezar(int indice, int total) {
-    numero = total > MAX ? MAX : total;
-    if (numero == 0 || indice < 0 || indice >= numero) {
+void empezar(const uint16_t* lista, int n, int p) {
+    numero = n > MAX ? MAX : n;
+    if (numero <= 0 || p < 0 || p >= numero) {
         limpiar();
         return;
     }
-    reordenar(indice);
+    for (int i = 0; i < numero; i++) base[i] = lista ? lista[i] : (uint16_t)i;
+    reordenar(p);
 }
 
 void limpiar() {
@@ -84,8 +86,14 @@ int anterior() {
 void aleatorio(bool si) {
     if (si == aleatorio_) return;
     aleatorio_ = si;
-    int a = actual();
-    if (a >= 0) reordenar(a);
+    const int a = actual();
+    if (a < 0) return;
+    for (int i = 0; i < numero; i++) {   // dónde está la actual en la lista original
+        if (base[i] == a) {
+            reordenar(i);
+            return;
+        }
+    }
 }
 
 bool aleatorio() { return aleatorio_; }

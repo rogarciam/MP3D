@@ -16,7 +16,7 @@ constexpr const char* MONTAJE = "/sd";        // dónde monta SD.begin() la tarj
 constexpr const char* ARCHIVO_INDICE = "/SONGS.DAT";
 constexpr const char* ARCHIVO_FIRMA = "/SONGS.SIG";
 constexpr uint32_t MAGIA = 0x4433504D;        // «MP3D»
-constexpr uint32_t VERSION = 1;
+constexpr uint32_t VERSION = 2;          // 2: artista/álbum desde carpetas
 
 struct Firma {
     uint32_t magia;
@@ -102,6 +102,28 @@ void tituloDesdeNombre(const char* ruta, char* destino, size_t tam) {
     texto::limpiarEspacios(destino);
 }
 
+// Copia un trozo de la ruta (UTF-8) a un campo, adaptado a la fuente
+void copiarTrozo(const char* desde, const char* hasta, char* destino, size_t tam) {
+    texto::Destino d(destino, tam);
+    texto::desdeUtf8((const uint8_t*)desde, (size_t)(hasta - desde), d);
+    texto::limpiarEspacios(destino);
+}
+
+// Sin etiquetas: /Artista/Álbum/cancion.mp3 → artista y álbum de las carpetas.
+// Solo rellena lo que falte; con una sola carpeta no se adivina nada.
+void desdeCarpetas(library::Cancion& c) {
+    const char* ruta = c.ruta;
+    const char* fin = strrchr(ruta, '/');               // antes del nombre
+    if (!fin || fin == ruta) return;
+    const char* ini = fin - 1;                          // antes de la carpeta del álbum
+    while (ini > ruta && *ini != '/') ini--;
+    if (ini == ruta) return;
+    const char* ini2 = ini - 1;                         // antes de la del artista
+    while (ini2 > ruta && *ini2 != '/') ini2--;
+    if (!c.album[0]) copiarTrozo(ini + 1, fin, c.album, sizeof(c.album));
+    if (!c.artista[0]) copiarTrozo(ini2 + 1, ini, c.artista, sizeof(c.artista));
+}
+
 int compararCanciones(const void* a, const void* b) {
     const library::Cancion* x = (const library::Cancion*)a;
     const library::Cancion* y = (const library::Cancion*)b;
@@ -139,6 +161,79 @@ bool guardar(const Firma& f) {
     return ok;
 }
 
+// --- Artistas y álbumes ---
+
+uint16_t* porArtista = nullptr;          // índices de canciones, por artista/álbum/archivo
+uint16_t* porAlbum = nullptr;            // índices de canciones, por álbum/archivo
+library::Grupo* gruposArtista = nullptr;
+library::Grupo* gruposAlbum = nullptr;
+library::Grupo* albumesTmp = nullptr;    // álbumes del artista que se está viendo
+int numGruposArtista = 0, numGruposAlbum = 0;
+
+const char* campoArtista(const library::Cancion& c) { return c.artista; }
+const char* campoAlbum(const library::Cancion& c) { return c.album; }
+
+// Como texto::comparar, pero lo vacío («desconocido») va al final
+int compararClave(const char* a, const char* b) {
+    if (!*a || !*b) return (*a ? 0 : 1) - (*b ? 0 : 1);
+    return texto::comparar(a, b);
+}
+
+int compararPorArtista(const void* x, const void* y) {
+    const library::Cancion& a = canciones[*(const uint16_t*)x];
+    const library::Cancion& b = canciones[*(const uint16_t*)y];
+    int r = compararClave(a.artista, b.artista);
+    if (!r) r = compararClave(a.album, b.album);
+    return r ? r : strcmp(a.ruta, b.ruta);
+}
+
+int compararPorAlbum(const void* x, const void* y) {
+    const library::Cancion& a = canciones[*(const uint16_t*)x];
+    const library::Cancion& b = canciones[*(const uint16_t*)y];
+    int r = compararClave(a.album, b.album);
+    return r ? r : strcmp(a.ruta, b.ruta);
+}
+
+// Parte una lista ya ordenada en tramos con el mismo valor del campo
+int partir(const uint16_t* lista, int n, const char* (*campo)(const library::Cancion&),
+           library::Grupo* salida) {
+    int grupos = 0;
+    for (int i = 0; i < n; i++) {
+        if (i == 0 || compararClave(campo(canciones[lista[i - 1]]), campo(canciones[lista[i]])) != 0) {
+            salida[grupos].inicio = (uint16_t)i;
+            salida[grupos].numero = 0;
+            grupos++;
+        }
+        salida[grupos - 1].numero++;
+    }
+    return grupos;
+}
+
+bool agrupar() {
+    if (!porArtista) {
+        // Todo en un solo bloque de PSRAM (~64 KB con 4000 canciones)
+        const size_t listas = MAX_CANCIONES * sizeof(uint16_t);
+        const size_t grupos = MAX_CANCIONES * sizeof(library::Grupo);
+        uint8_t* p = (uint8_t*)heap_caps_malloc(2 * listas + 3 * grupos, MALLOC_CAP_SPIRAM);
+        if (!p) {
+            LOG("ERROR: sin PSRAM para artistas y albumes");
+            return false;
+        }
+        porArtista = (uint16_t*)p;
+        porAlbum = (uint16_t*)(p + listas);
+        gruposArtista = (library::Grupo*)(p + 2 * listas);
+        gruposAlbum = gruposArtista + MAX_CANCIONES;
+        albumesTmp = gruposAlbum + MAX_CANCIONES;
+    }
+    for (int i = 0; i < numCanciones; i++) porArtista[i] = porAlbum[i] = (uint16_t)i;
+    qsort(porArtista, numCanciones, sizeof(uint16_t), compararPorArtista);
+    qsort(porAlbum, numCanciones, sizeof(uint16_t), compararPorAlbum);
+    numGruposArtista = partir(porArtista, numCanciones, campoArtista, gruposArtista);
+    numGruposAlbum = partir(porAlbum, numCanciones, campoAlbum, gruposAlbum);
+    LOG("Biblioteca: %d artistas, %d albumes", numGruposArtista, numGruposAlbum);
+    return true;
+}
+
 }  // namespace
 
 namespace library {
@@ -168,7 +263,7 @@ bool cargar(Progreso progreso) {
     if (leerFirma(guardada) && guardada.canciones == firma.canciones && guardada.hash == firma.hash &&
         cargarIndice(numCanciones)) {
         LOG("Biblioteca: indice cargado (%lu ms)", (unsigned long)(millis() - t0));
-        return true;
+        return agrupar();
     }
 
     // 3. Ha cambiado: leer las etiquetas de cada canción
@@ -185,6 +280,7 @@ bool cargar(Progreso progreso) {
             memcpy(c.album, e.album, sizeof(c.album));
         }
         if (!c.titulo[0]) tituloDesdeNombre(c.ruta, c.titulo, sizeof(c.titulo));
+        if (!c.artista[0] || !c.album[0]) desdeCarpetas(c);
         if (progreso) progreso(i + 1, numCanciones);
     }
 
@@ -192,13 +288,54 @@ bool cargar(Progreso progreso) {
     if (!guardar(firma)) LOG("AVISO: no se pudo guardar SONGS.DAT (se regenerara)");
     LOG("Biblioteca: %d canciones indexadas en %lu ms", numCanciones,
         (unsigned long)(millis() - t0));
-    return true;
+    return agrupar();
 }
 
 int total() { return numCanciones; }
 
 const Cancion& cancion(int i) {
     return (i >= 0 && i < numCanciones) ? canciones[i] : vacia;
+}
+
+// --- Artistas y álbumes ---
+
+int numArtistas() { return numGruposArtista; }
+
+const char* nombreArtista(int g) {
+    if (g < 0 || g >= numGruposArtista) return "";
+    const char* n = canciones[porArtista[gruposArtista[g].inicio]].artista;
+    return n[0] ? n : "Artista desconocido";
+}
+
+const uint16_t* cancionesArtista(int g, int& n) {
+    if (g < 0 || g >= numGruposArtista) { n = 0; return porArtista; }
+    n = gruposArtista[g].numero;
+    return porArtista + gruposArtista[g].inicio;
+}
+
+int albumesDeArtista(int g, const Grupo*& albumes) {
+    int n;
+    const uint16_t* lista = cancionesArtista(g, n);
+    albumes = albumesTmp;
+    return partir(lista, n, campoAlbum, albumesTmp);
+}
+
+int numAlbumes() { return numGruposAlbum; }
+
+const char* nombreAlbum(int g) {
+    if (g < 0 || g >= numGruposAlbum) return "";
+    return nombreAlbumDe(porAlbum[gruposAlbum[g].inicio]);
+}
+
+const uint16_t* cancionesAlbum(int g, int& n) {
+    if (g < 0 || g >= numGruposAlbum) { n = 0; return porAlbum; }
+    n = gruposAlbum[g].numero;
+    return porAlbum + gruposAlbum[g].inicio;
+}
+
+const char* nombreAlbumDe(int i) {
+    const char* n = cancion(i).album;
+    return n[0] ? n : "Álbum desconocido";
 }
 
 }  // namespace library

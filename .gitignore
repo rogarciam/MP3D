@@ -21,3 +21,7 @@ hardware/kicad/fp-info-cache
 hardware/kicad/*.kicad_prl
 hardware/kicad/*.bak
 *.lck
+
+# Música: nunca al repositorio (copias de trabajo, WAV, carpetas de Picard)
+*.mp3
+*.wav

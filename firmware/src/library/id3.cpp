@@ -43,13 +43,14 @@ void leerV2(fs::File& f, const uint8_t* cab, id3::Etiquetas& e) {
     }
 
     const int tamCab = (version == 2) ? 6 : 10;
-    int pendientes = 3;
+    int pendientes = 4;
+    char artistaAlbum[sizeof(e.artista)] = "";
     uint8_t marco[10];
     uint8_t datos[256];
 
     while (pendientes > 0 && pos + tamCab <= fin) {
-        if (!f.seek(pos) || f.read(marco, tamCab) != (size_t)tamCab) return;
-        if (marco[0] == 0) return;   // relleno: no hay más marcos
+        if (!f.seek(pos) || f.read(marco, tamCab) != (size_t)tamCab) break;
+        if (marco[0] == 0) break;   // relleno: no hay más marcos
 
         uint32_t tam;
         char id[5] = {0};
@@ -60,13 +61,14 @@ void leerV2(fs::File& f, const uint8_t* cab, id3::Etiquetas& e) {
             memcpy(id, marco, 4);
             tam = (version == 4) ? syncsafe(marco + 4) : bigEndian(marco + 4, 4);
         }
-        if (tam == 0 || pos + tamCab + tam > fin) return;
+        if (tam == 0 || pos + tamCab + tam > fin) break;
 
         char* destino = nullptr;
         size_t tamDestino = 0;
         if (!strcmp(id, "TIT2") || !strcmp(id, "TT2")) { destino = e.titulo; tamDestino = sizeof(e.titulo); }
         else if (!strcmp(id, "TPE1") || !strcmp(id, "TP1")) { destino = e.artista; tamDestino = sizeof(e.artista); }
         else if (!strcmp(id, "TALB") || !strcmp(id, "TAL")) { destino = e.album; tamDestino = sizeof(e.album); }
+        else if (!strcmp(id, "TPE2") || !strcmp(id, "TP2")) { destino = artistaAlbum; tamDestino = sizeof(artistaAlbum); }
 
         if (destino && destino[0] == '\0') {
             size_t n = tam < sizeof(datos) ? tam : sizeof(datos);
@@ -75,6 +77,9 @@ void leerV2(fs::File& f, const uint8_t* cab, id3::Etiquetas& e) {
         }
         pos += tamCab + tam;   // la portada (APIC) se salta aquí sin leerla
     }
+
+    // El «artista del álbum» manda: así «X feat. Y» no crea un artista aparte
+    if (artistaAlbum[0]) strlcpy(e.artista, artistaAlbum, sizeof(e.artista));
 }
 
 void leerV1(fs::File& f, id3::Etiquetas& e) {

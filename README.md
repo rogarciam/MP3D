@@ -57,7 +57,7 @@ El firmware se desarrolla por fases. Cada una se prueba en el dispositivo real a
 - [x] Menú principal y lista de canciones
 - [x] Pantalla de reproducción: play/pausa, siguiente/anterior, volumen, aleatorio y repetir
 - [x] Ajustes: brillo y tema, que se recuerdan al apagar (la batería, a falta de soldar el divisor)
-- [ ] Navegación por álbumes y artistas
+- [x] Navegación por artistas y álbumes (etiquetas ID3 o carpetas `/Artista/Álbum/`)
 
 > **Batería:** para ver el nivel hay que soldar el divisor de tensión (R1/R2) de la placa.
 > El firmware ya lo tiene preparado. Esto y otros pendientes de hardware, junto con las ideas
